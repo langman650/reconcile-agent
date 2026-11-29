@@ -2,7 +2,7 @@
 
 > 目标：让 HR 或客户打开一个**网址**就能试这套规则问答系统，而不是看你自己电脑上的命令行。
 > 写给谁：准备动手做的你。每一步都有命令、预期输出、为什么这么做。
-> 前置：本机 demo 已完成（`<项目目录>`，两套规则库 21/21 + 66/66 全过）。
+> 前置：本机 demo 已完成（`<项目目录>`，单一规则库 63 条，`verify.py` 70/70 全过）。
 > 预计耗时：第一次 3-4 小时，第二次 40 分钟。
 
 ---
@@ -40,7 +40,7 @@
 
 **先给实测数字**（本机 `ollama ps` 读数，纯 CPU）：
 
-| 模型 | 常驻内存 | 本机 8 核速度 | 验收结果（19 题 demo 库） |
+| 模型 | 常驻内存 | 本机 8 核速度 | 验收结果（早期 19 题 demo 库；扩容后现为 70 题） |
 |---|---|---|---|
 | qwen2.5:1.5b（ctx 2048） | 1.24 GB | 25.8 token/s | 21/21 |
 | qwen2.5:0.5b | 0.58 GB | 约 40 token/s | **17/19（不合格）** |
@@ -300,9 +300,7 @@ def api_ask(q: Question):
 <div class="card">
   <textarea id="q" placeholder="例如：满减门槛怎么判断？／多个整单活动同时命中怎么办？"></textarea>
   <p>
-    规则库：
-    <label><input type="radio" name="rs" value="opco" checked> 门店营销（59条）</label>
-    <label><input type="radio" name="rs" value="demo"> 对账退款演示（14条）</label>
+    规则库：门店营销业务规则（63 条，rules.md）
     <button onclick="doAsk()">提问</button>
   </p>
 </div>
@@ -311,12 +309,11 @@ def api_ask(q: Question):
 async function doAsk(){
   const text = document.getElementById('q').value.trim();
   if(!text) return alert('先输入问题');
-  const ruleset = document.querySelector('input[name=rs]:checked').value;
   const out = document.getElementById('out');
   out.innerHTML = '<div class="card">检索并生成中……（首次约 10-20 秒）</div>';
   const r = await fetch('/api/ask', {method:'POST',
     headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({text, ruleset})}).then(x=>x.json());
+    body: JSON.stringify({text})}).then(x=>x.json());
   const tag = {llm:'生成式', cache:'生成式(缓存)', extractive:'抽取式', gate:'已拒答'}[r.source]||r.source;
   out.innerHTML = `<div class="card">
     <b>${r.question}</b><span class="tag ${r.source==='llm'||r.source==='cache'?'llm':r.source==='gate'?'gate':'ext'}">${tag}</span>
