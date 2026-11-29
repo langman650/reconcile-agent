@@ -32,6 +32,7 @@ RULES_PATH = BASE / "rules.md"
 CACHE_PATH = BASE / "cache.json"
 UNCOVERED_LOG = BASE / "uncovered.log"
 FAQ_PATH = BASE / "faq.md"
+FEEDBACK_LOG = BASE / "feedback.log"
 
 # 规则库文件名 → 对外业务名。拒答文案与前端共用这套叫法，避免出现「op/co」这种内部代号
 RULESET_LABELS = {
@@ -562,6 +563,54 @@ def _log_uncovered(question: str, top: dict) -> None:
             f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}\t{question}\t{top['no']}={top['score']}\n")
     except OSError:
         pass  # 日志写不进不影响主流程
+
+
+# 用户反馈类型 → 中文标签（前后端共用一套叫法）
+FEEDBACK_KINDS = {
+    "good": "有帮助",
+    "bad": "没帮助",
+    "wrong": "答案错了",
+}
+
+
+def log_feedback(question: str, answer: str, kind: str, note: str = "",
+                 refs: list | None = None, source: str = "") -> None:
+    """把用户对答案的评价记到 feedback.log，作为真实错例的收集入口。
+
+    按行追加（和 uncovered.log 同样的形态），一行一条 JSON，
+    便于后续 grep / 批量导入规则库。
+
+    这里记录的是**用户认为有问题的答案**，价值在于拿到「哪条规则被问出来时答不对」
+    这种带上下文的真实样本——uncovered.log 只记「答不出来」的，答错的那些才是
+    规则本身写得不够准的信号。
+    """
+    if kind not in FEEDBACK_KINDS:
+        kind = "bad"
+    try:
+        with FEEDBACK_LOG.open("a", encoding="utf-8") as f:
+            # refs 既可能是编号字符串（前端传 ["R01"]），也可能是条款 dict（内部调用传
+            # [{"no": "R01"}]）——两种都归一成编号字符串，别让调用方踩坑。
+            ref_nos = []
+            for r in (refs or []):
+                if isinstance(r, dict):
+                    no = str(r.get("no", "") or "")
+                else:
+                    no = str(r or "")
+                if no:
+                    ref_nos.append(no)
+            rec = {
+                "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "kind": kind,
+                "kind_label": FEEDBACK_KINDS[kind],
+                "question": (question or "")[:200],
+                "answer": (answer or "")[:500],
+                "note": (note or "")[:300],
+                "refs": ref_nos[:5],
+                "source": source or "",
+            }
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[feedback] 写 feedback.log 失败：{type(exc).__name__}: {exc}")
 
 
 def char_coverage(question: str, rule: dict) -> tuple[float, str]:

@@ -52,6 +52,14 @@ threading.Thread(target=_warmup_models, daemon=True).start()
 class Question(BaseModel):
     text: str
 
+class FeedbackReq(BaseModel):
+    question: str = ""
+    answer: str = ""
+    kind: str = "bad"        # good / bad / wrong
+    note: str = ""
+    refs: list = []
+    source: str = ""
+
 class QueryReq(BaseModel):
     kind: str            # inventory / material / order
     code: str = ""
@@ -98,6 +106,21 @@ def api_ask(q: Question):
                   "text": h.get("text", "")}
                  for h in r["hits"]],
     }
+
+
+@app.post("/api/feedback")
+def api_feedback(f: FeedbackReq):
+    """记录用户对答案的评价，作为真实错例的收集入口。
+
+    只写 feedback.log，不改任何业务数据。限长防滥用；写失败也不报错——
+    反馈是「尽力而为」的旁路，不该因为它失败而影响用户已经拿到的答案。
+    """
+    kind = f.kind if f.kind in ask.FEEDBACK_KINDS else "bad"
+    try:
+        ask.log_feedback(f.question, f.answer, kind, f.note, f.refs, f.source)
+    except Exception as exc:  # noqa: BLE001 反馈写失败不影响主流程，但必须留下痕迹
+        print(f"[feedback] 写反馈失败：{type(exc).__name__}: {exc}")
+    return {"ok": True, "kind": kind, "label": ask.FEEDBACK_KINDS[kind]}
 
 
 @app.post("/api/route")

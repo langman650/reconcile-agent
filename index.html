@@ -196,6 +196,29 @@
     margin:0 .35rem .2rem 0;
   }
 
+  /* 用户反馈：答完后的「答案对吗」入口 */
+  .fb{
+    margin-top:.7rem;padding-top:.55rem;border-top:1px dashed rgba(255,255,255,.1);
+    display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;
+    font-size:.8rem;color:var(--muted);
+  }
+  .fb-label{color:#7d879c}
+  .fb-btn{
+    border:1px solid rgba(255,255,255,.14);background:transparent;color:#a9b4cb;
+    padding:.28rem .7rem;border-radius:999px;cursor:pointer;font-size:.78rem;
+    transition:.15s;line-height:1.6;
+  }
+  .fb-btn:hover{border-color:rgba(91,140,255,.5);color:#fff;background:rgba(91,140,255,.14)}
+  .fb-btn.fb-picked{border-color:rgba(91,140,255,.75);background:rgba(91,140,255,.2);color:#fff}
+  .fb-note{
+    flex:1 1 220px;min-width:180px;margin:0;padding:.4rem .6rem;border-radius:8px;
+    border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:#e6ecf8;
+    font-size:.8rem;font-family:inherit;
+  }
+  .fb-note:focus{outline:none;border-color:rgba(91,140,255,.6)}
+  .fb-done{font-size:.8rem;color:#7fc8a9}
+  .fb-bad{color:#e89b9b}
+
   /* 加载动画 */
   .loading{display:flex;align-items:center;gap:.7rem;color:var(--muted);font-size:.9rem}
   .spinner{
@@ -305,6 +328,75 @@ window.addEventListener('unhandledrejection', function(e){
     out.innerHTML = '<div class="card err">页面出错了：' + esc(msg) + '</div>';
   }
 });
+// ---------------- 用户反馈（答案对吗） ----------------
+// 反馈写 feedback.log，作为真实错例的收集入口：uncovered.log 只记「答不出来」，
+// 答错但给出了答案的那些才是规则写得不够准的信号，这里把它们捞出来。
+let _fbSeq = 0;   // 每条答案的反馈 id，避免同一张卡片重复绑定
+function fbMarkup(r){
+  const id = 'fb' + (++_fbSeq);
+  const refs = (r.refs||[]).map(x=>x.no).filter(Boolean);
+  const data = esc(JSON.stringify({question:r.question||'', answer:r.answer||'',
+                                    refs:refs, source:r.source||''}));
+  return `<div class="fb" data-fbid="${id}">
+    <span class="fb-label">答案对吗？</span>
+    <button class="fb-btn" onclick="fbSend('${id}','good',this)">👍 有帮助</button>
+    <button class="fb-btn" onclick="fbSend('${id}','bad',this)">👎 没帮助</button>
+    <button class="fb-btn" onclick="fbSend('${id}','wrong',this)">⚠️ 答案错了</button>
+    <input class="fb-note" id="${id}-note" placeholder="补充说明（可选）：哪里不对？" maxlength="200">
+    <button class="fb-btn" onclick="fbSend('${id}','',this)">提交备注</button>
+    <span class="fb-done" id="${id}-done" hidden>已记录，谢谢</span>
+  </div>`;
+}
+// 从最近的答案卡片里取上下文（问题/答案/引用条款），避免在 HTML 里塞长文本
+function fbContext(fbid){
+  const box = document.querySelector(`.fb[data-fbid="${fbid}"]`);
+  if(!box) return null;
+  const card = box.closest('.card');
+  if(!card) return null;
+  const qEl = card.querySelector('.q-title');
+  const aEl = card.querySelector('.answer');
+  const refNos = Array.from(card.querySelectorAll('.ref-item .ref-no')).map(x=>x.textContent.trim());
+  // q-title 里嵌着状态标签（生成式/已拒答…），只取标签之前的问句原文，别把标签混进记录
+  const rawQ = qEl ? qEl.textContent : '';
+  const question = rawQ.split(/生成式|已拒答|抽取式|系统说明|fallback|query|未查到/)[0].trim();
+  return {
+    question: question,
+    answer: aEl ? aEl.textContent.replace(/\s+/g,' ').trim() : '',
+    refs: refNos,
+    source: (card.querySelector('.tag') ? card.querySelector('.tag').textContent : ''),
+  };
+}
+async function fbSend(fbid, kind, btn){
+  const box = document.querySelector(`.fb[data-fbid="${fbid}"]`);
+  if(!box) return;
+  const noteEl = document.getElementById(fbid + '-note');
+  const doneEl = document.getElementById(fbid + '-done');
+  const note = noteEl ? noteEl.value.trim() : '';
+  // 只点了「提交备注」但没选评价 → 归为 bad（至少说明这条答案有问题）
+  const finalKind = kind || 'bad';
+  if(btn) btn.disabled = true;
+  const ctx = fbContext(fbid) || {question:'', answer:'', refs:[], source:''};
+  try{
+    const resp = await fetchWithTimeout('/api/feedback', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        question: ctx.question, answer: ctx.answer, kind: finalKind,
+        note: note, refs: ctx.refs, source: ctx.source,
+      })
+    }, 10000);
+    if(!resp.ok) throw new Error('HTTP ' + resp.status);
+    // 标记已选中的按钮
+    box.querySelectorAll('.fb-btn').forEach(b=>{ if(b!==btn && !b.textContent.includes('提交备注')) b.classList.remove('fb-picked'); });
+    if(btn && kind) btn.classList.add('fb-picked');
+    if(doneEl){ doneEl.hidden = false; doneEl.textContent = '已记录，谢谢'; doneEl.classList.remove('fb-bad'); }
+    if(noteEl) noteEl.disabled = true;
+    const submit = Array.from(box.querySelectorAll('.fb-btn')).find(b=>b.textContent.includes('提交备注'));
+    if(submit) submit.disabled = true;
+  }catch(e){
+    if(btn) btn.disabled = false;
+    if(doneEl){ doneEl.hidden = false; doneEl.textContent = '提交失败：' + (e.message||'网络错误'); doneEl.classList.add('fb-bad'); }
+  }
+}
 // 页面加载后动态读规则库条数，填充知识库徽章，避免条数写死与 rules.md 脱节
 (async function(){
   try{
@@ -521,7 +613,8 @@ async function doAsk(){
     <div class="answer">${highlight(r.answer, kws)}</div>
     ${r.hint?`<div class="hint">${esc(r.hint)}</div>`:''}
     ${suggHtml}
-    ${refsHtml}`;
+    ${refsHtml}
+    ${fbMarkup(r)}`;
   out.appendChild(el);
 }
 
