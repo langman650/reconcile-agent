@@ -267,9 +267,9 @@ R01 在 12 条时 6.354、13 条时 6.628、14 条时 7.040——IDF 依赖语�
 教训：**别指望小模型自觉守格式，能用代码兜住的不要靠提示词。**
 
 **13. `ollama list` 空列表，不是模型丢了，是 serve 实例没带 `OLLAMA_MODELS`（Ollama 0.40.17）。**
-症状：`/api/tags` 返回 `{"models":[]}`，`ollama list` 只有表头；但 `G:\ollama-models` 下 blobs / manifests-v2 完好。模型目录默认回落点是 `C:\Users\Administrator\.ollama\models`（空目录，serve 启动时会自己建出 blobs/manifests/manifests-v2）。
+症状：`/api/tags` 返回 `{"models":[]}`，`ollama list` 只有表头；但 `G:\ollama-models` 下 blobs / manifests-v2 完好。模型目录默认回落点是 `%USERPROFILE%\.ollama\models`（空目录，serve 启动时会自己建出 blobs/manifests/manifests-v2）。
 判别方法（一条命令定生死）：另起一个实例 `OLLAMA_MODELS=G:\ollama-models OLLAMA_HOST=127.0.0.1:11435 ollama serve`，如果这个实例能看到模型 → 100% 是环境变量问题，不是文件/版本问题。
-根因：**用户级环境变量只进"登录会话派生"的进程环境块**。从提权 cmd / 计划任务 / 服务上下文拉起的 Ollama 拿不到 `OLLAMA_MODELS`，就会落到空的默认目录。serve 启动日志里能看到 `OLLAMA_MODELS:C:\Users\Administrator\.ollama\models` 和 `corrupt manifests detected ... The system cannot find the path specified`。
+根因：**用户级环境变量只进"登录会话派生"的进程环境块**。从提权 cmd / 计划任务 / 服务上下文拉起的 Ollama 拿不到 `OLLAMA_MODELS`，就会落到空的默认目录。serve 启动日志里能看到 `OLLAMA_MODELS:%USERPROFILE%\.ollama\models` 和 `corrupt manifests detected ... The system cannot find the path specified`。
 **junction 救不了**：把默认目录做成指向 `G:\ollama-models` 的目录联接（junction）后，`ollama list` 仍然是空、读 manifest 报 `The system cannot find the path specified`——实测 0.40.17 不支持经过 reparse point 的模型目录。必须真实目录 + 环境变量。
 修复：
 - `G:\Ollama\start-serve.vbs` 已放进用户启动文件夹（登录自启、脚本内显式设 `OLLAMA_MODELS`，不依赖继承）；
@@ -437,11 +437,11 @@ python ask.py
 | `ops_store.py` | 写操作护栏核心：提案闸门（物料存在/库存够/依据必填/缺单并列缺口）→ pending 操作单（含改前快照+预期 diff）→ 人工审批 → 单事务原子执行（执行前快照比对）→ 业务级回滚；幂等（重复执行拒绝）+ 全程审计 ops_log；pending 24h 自动过期 |
 | `verify_ops.py` | 护栏验收 11 项：幂等、MCP 无审批工具、并发改动执行拒绝、回滚后逐字节一致、过期不可批、缺字段拒单等 |
 | `bills/` | 示例账单（channel/platform 两份，故意埋了单边账、分钱级差额、大额差额、状态不一致各一笔） |
-| `reports/` | 对账报告输出目录（`reconcile-时间戳.md`，不进版本库） |
-| `cache.json` | 首次调用模型后自动生成（不进版本库） |
-| `biz_data.db` | 业务数据样例库（`seed_biz_data.py` 生成，SQLite，不进版本库） |
-| `uncovered.log` | 拒答记录，一行一条，用于发现该补的规则（不进版本库） |
-| `feedback.log` | 用户反馈记录，一行一条 JSON（问题/答案/评价/备注/召回条款），真实错例收集入口（不进版本库） |
+| `reports/` | 对账报告输出目录（`reconcile-时间戳.md`）。仓库里保留了几份**演示用**报告作为样例；日常新生成的报告建议不入库 |
+| `cache.json` | 首次调用模型后自动生成。仓库里那份是演示残留，实际运行会覆盖；建议不入库 |
+| `biz_data.db` | 业务数据样例库（`seed_biz_data.py` 生成，SQLite，全部为硬编码虚构数据，可 `python seed_biz_data.py` 重建） |
+| `uncovered.log` | 拒答记录，一行一条，用于发现该补的规则（本地跑产生；线上另在 `uncovered-online.log`） |
+| `feedback.log` | 用户反馈记录，一行一条 JSON（问题/答案/评价/备注/召回条款），真实错例收集入口。**含真实用户提问，正式对外前建议移出版本库** |
 | `vendor/`、`.venv/` | 早期装依赖的残留，**未接入程序，可整目录删除** |
 
 ## 已知限制
