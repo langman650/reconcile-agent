@@ -379,6 +379,8 @@ Requires=ollama.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/reconcile-agent
+# 写操作口令（审批接口鉴权）。文件权限 600，不要提交、不要写进 ExecStart 参数
+EnvironmentFile=-/opt/reconcile-agent/.env
 ExecStart=/opt/reconcile-agent/.venv/bin/uvicorn webapp:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
@@ -386,9 +388,14 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# 生成运维口令（唯一能批准/回滚写操作的凭据），只留在服务器上
+python3 -c "import secrets;print('OPS_TOKEN='+secrets.token_urlsafe(32))" | sudo tee /opt/reconcile-agent/.env >/dev/null
+sudo chmod 600 /opt/reconcile-agent/.env
 ```
 
 > 安全要点：uvicorn 只监听 `127.0.0.1`，公网进不来，外面统一走 Nginx（第 5 节）。直接把 8000 暴露公网是新手最常见的错误。
+> `/api/ops*` 全部要求 `X-Ops-Token` 头，未配 `OPS_TOKEN` 时一律 503（fail closed），所以这一步不能省，否则审批面板用不了。
 
 ### 4.3 启动并设自启
 

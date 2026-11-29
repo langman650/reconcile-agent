@@ -1,5 +1,7 @@
 """规则问答 Web 服务：包一层 HTTP，核心逻辑全部复用 ask.py"""
+import hmac
 import json
+import os
 import re
 import secrets
 import threading
@@ -10,7 +12,7 @@ import data_query
 import ops_store
 import router
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -281,6 +283,19 @@ def api_route_stream(q: Question):
 _ops_tokens: dict[str, float] = {}
 TOKEN_TTL_SECONDS = 600.0
 
+# 运维口令：所有 /api/ops* 接口都要带 X-Ops-Token 头。
+# 没有这道关，GET /api/ops 会把一次性 token 发给任何调用者，token 护栏等于形同虚设。
+# 未配置 OPS_TOKEN 时一律拒绝（fail closed）——宁可审批面板不可用，也不能让写接口裸奔。
+OPS_TOKEN = (os.environ.get("OPS_TOKEN") or "").strip()
+
+
+def _require_ops_auth(x_ops_token: str = Header(default="")) -> None:
+    if not OPS_TOKEN:
+        raise HTTPException(503, "写操作接口未启用：服务端未配置 OPS_TOKEN（见 README「写操作鉴权」）")
+    # compare_digest：定长比较，避免按字符提前返回泄漏口令长度/前缀
+    if not hmac.compare_digest(x_ops_token.strip(), OPS_TOKEN):
+        raise HTTPException(401, "运维口令错误")
+
 
 def _issue_token() -> str:
     import time
@@ -322,8 +337,8 @@ def _op_view(op: dict) -> dict:
 
 
 @app.get("/api/ops")
-def api_ops_list():
-    """待审批操作单列表 + 一次性审批 token。"""
+def api_ops_list(_auth: None = Depends(_require_ops_auth)):
+    """待审批操作单列表 + 一次性审批 token（需运维口令）。"""
     ops_store.init_tables()
     rows = ops_store.list_ops()
     return {"ops": [_op_view(r) for r in rows], "token": _issue_token()}
@@ -345,7 +360,7 @@ def api_ops_create(p: ProposalReq):
 
 
 @app.post("/api/ops/approve")
-def api_ops_approve(a: OpAction):
+def api_ops_approve(a: OpAction, _auth: None = Depends(_require_ops_auth)):
     _consume_token(a.token)
     r = ops_store.approve(a.op_id)
     if not r["ok"]:
@@ -355,7 +370,7 @@ def api_ops_approve(a: OpAction):
 
 
 @app.post("/api/ops/reject")
-def api_ops_reject(a: OpAction):
+def api_ops_reject(a: OpAction, _auth: None = Depends(_require_ops_auth)):
     _consume_token(a.token)
     r = ops_store.reject(a.op_id, a.reason)
     if not r["ok"]:
@@ -364,7 +379,7 @@ def api_ops_reject(a: OpAction):
 
 
 @app.post("/api/ops/rollback")
-def api_ops_rollback(a: OpAction):
+def api_ops_rollback(a: OpAction, _auth: None = Depends(_require_ops_auth)):
     _consume_token(a.token)
     r = ops_store.rollback(a.op_id)
     if not r["ok"]:

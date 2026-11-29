@@ -618,18 +618,44 @@ async function doAsk(){
   out.appendChild(el);
 }
 
-// ---------------- 待审批操作单（人工审批入口，token 一次性） ----------------
+// ---------------- 待审批操作单（人工审批入口，token 一次性 + 运维口令） ----------------
 let opsToken = '';
 const OPS_STATUS_TAG = {pending:['pend','待审批'],approved:['ok','已批准'],executed:['ext','已执行'],
                         rejected:['gate','已驳回'],expired:['gate','已过期'],rolled_back:['gate','已回滚']};
 
-async function loadOps(){
+// 运维口令只存在本标签页的 sessionStorage，关掉页面即失效；不进 cookie、不进 URL。
+function opsAskToken(){
+  const t = prompt('请输入运维口令（服务端 OPS_TOKEN）') || '';
+  if(t) sessionStorage.setItem('opsAuth', t); else sessionStorage.removeItem('opsAuth');
+  return t;
+}
+function opsHeaders(extra, ask){
+  let t = sessionStorage.getItem('opsAuth') || '';
+  if(!t && ask) t = opsAskToken();   // 仅交互场景才弹窗，避免页面一加载就追问口令
+  return Object.assign({}, extra || {}, {'X-Ops-Token': t});
+}
+
+async function loadOps(interactive){
   const box = document.getElementById('ops-list');
   try{
-    const r = await (await fetchWithTimeout('/api/ops')).json();
-    opsToken = r.token || '';
-    if(!r.ops.length){ box.innerHTML = '<div class="ops-empty">暂无操作单。AI 通过 MCP 的 propose_write 提案后会出现在这里。</div>'; return; }
-    box.innerHTML = r.ops.map(o=>{
+    let r = await fetchWithTimeout('/api/ops', {headers: opsHeaders(null, interactive)});
+    if(r.status === 401 && interactive){
+      sessionStorage.removeItem('opsAuth');
+      if(opsAskToken()) r = await fetchWithTimeout('/api/ops', {headers: opsHeaders()});   // 取消输入就不再纠缠
+    }
+    if(r.status === 401){
+      box.innerHTML = '<div class="ops-empty">🔒 需要运维口令。'
+        + '<button class="chip" onclick="loadOps(true)">输入口令</button></div>';
+      return;
+    }
+    if(r.status === 503){
+      box.innerHTML = '<div class="ops-empty">写操作接口未启用：服务端未配置 OPS_TOKEN。</div>';
+      return;
+    }
+    const data = await r.json();
+    opsToken = data.token || '';
+    if(!data.ops.length){ box.innerHTML = '<div class="ops-empty">暂无操作单。AI 通过 MCP 的 propose_write 提案后会出现在这里。</div>'; return; }
+    box.innerHTML = data.ops.map(o=>{
       const p = o.payload, [cls,tag] = OPS_STATUS_TAG[o.status]||['gate',o.status];
       const line = `物料 <b>${esc(p.material_name||'')}</b>（${esc(p.material_code||'')}）`
         + `　数量 <b>${esc(p.qty_kg)}kg</b>　单价 <b>${esc(p.unit_price)} 元/kg</b>　合计 <b>${esc(p.amount)} 元</b>`
@@ -661,9 +687,10 @@ async function opAction(action, opId){
   if(action==='rollback' && !confirm('确认回滚？将删除该单生成的订单并恢复到执行前状态。')) return;
   try{
     const resp = await fetchWithTimeout('/api/ops/'+action, {method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers: opsHeaders({'Content-Type':'application/json'}, true),
       body: JSON.stringify({op_id:opId, token:opsToken})});
     const r = await resp.json();
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); throw new Error('运维口令错误（已清除，请重新点击重输）'); }
     if(!resp.ok) throw new Error(r.detail || r.message || 'HTTP '+resp.status);
     if(action==='approve' && r.execute && !r.execute.ok) throw new Error(r.execute.message);
     const msg = action==='approve' ? '已批准并执行' : (action==='reject' ? '已驳回' : '已回滚');
