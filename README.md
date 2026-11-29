@@ -293,6 +293,30 @@ python reconcile_job.py --no-rules            # 只比对不附解释，0.6 秒
 
 MCP 里也暴露成 `reconcile` 工具，任意 Agent 平台/流程都能直接调。
 
+### 收款差异对账（reconcile_daily.py，功能 1/2/3）
+
+在「订单对账」之上，再做一套「收款差异对账」——渠道收款（微信/支付宝/银联…）vs 门店财务记账，逐笔核对出 **【xx年x月x日收款差异表】**（Markdown + CSV 双格式）。三个功能共用同一套核心：
+
+| 功能 | 入口 | 说明 |
+|---|---|---|
+| **1. 每日自动对账** | 命令行 + 网页「生成」 | 每天自动生成 1000 条渠道收款 + 1000 条门店记账，注入约 20 条差异，核对出差异表。定时调度用 `deploy/daily_reconcile.sh`（挂 cron 每天定点跑） |
+| **2. 手工导入对账** | 网页「导入」 | 上传渠道收款 + 门店记账两份 CSV，导入后自动对账。提供**数据模板**（列标题固定），不符合模板明确报错「缺哪些列 / 多哪些列」 |
+| **3. 抓数据库对账** | 网页「数据源配置」 | 配置数据源（SQLite / MySQL + 连接 + 表名），系统自动去数据库抓渠道/门店两张表数据并对账 |
+
+```bash
+python reconcile_daily.py                         # 功能1：生成今天数据 + 对账 + 出差异表
+python reconcile_daily.py --channel 渠道.csv --store 门店.csv   # 功能2：导入两份 CSV
+python reconcile_daily.py --from-db sqlite --db-url biz.db --channel-table ch --store-table st  # 功能3：抓库
+```
+
+统一列模板：`pay_id, channel, store, amount, pay_time, status`（支付流水号 / 收款渠道 / 门店 / 金额 / 支付时间 / 状态）。差异四类：**渠道有门店无**、**门店有渠道无**、**金额不一致**、**状态不一致**。
+
+设计要点：
+- **模板校验是硬门槛**：导入 CSV 时列标题不对直接报错（缺列/错列名/重复列都点出来），不静默放行——脏数据进对账比拒收更糟。
+- **数据源配置落盘但不泄密**：`data_sources.json` 存配置，MySQL 密码在列表回显时打码；写/删配置、跑对账都要运维口令（复用 `X-Ops-Token`），读配置可匿名。
+- **差异表下载有路径护栏**：`/api/reconcile/download` 只允许 `reports/` 目录内的文件，防目录穿越。
+- **生成数据按日期播种**：同一天重复生成结果一致，差异可复现、可追溯。
+
 ## 踩过的坑
 
 **1. 文档给的 `SCORE_THRESHOLD = 0.35` 不能直接用，后来的 2.0 也不够。**
@@ -546,6 +570,8 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 | `rules.md` | 63 条门店营销实际业务规则（计价/优惠/券/积分/退款/售后/对账等），R01-R63；旧 59 条 op/co 库已并入并归档为 `rules-opco.md.bak` |
 | `faq.md` | 高频口语问法 → 规则号映射表（线上 uncovered.log 挖出，FAQ 短路用） |
 | `reconcile_job.py` | 定时对账 + 差异报告（纯标准库，CSV 进 MD 报告出）；每条差异调 `ask(offline=True)` 附条款解释，问法用 verify 验收过的原句防概念闸门误拦 |
+| `reconcile_daily.py` | 收款差异对账核心（功能 1/2/3 共用）：自动生成 1000+1000 条收款数据并对账 / 导入 CSV 对账（模板校验）/ 抓 SQLite·MySQL 对账，输出【收款差异表】MD+CSV 双格式 |
+| `deploy/daily_reconcile.sh` | 每日对账 cron 包装脚本：绝对路径 + 独立 venv，退出码 0=全平 1=有差异（可挂告警）2=出错 |
 | `eval_rewrite.py` | rewrite 层评估：uncovered.log 真实问法为评估集，裸检索 vs rewrite 对照，改坏/超纲误放行一票否决 |
 | `mcp_server.py` | MCP server（stdio JSON-RPC 2.0，零依赖手写）：工具 `ask_rules`（问规则）+ `query_data`（查库存/物料/订单，只读）+ `propose_write`（下单提案，无审批工具）+ `reconcile`（对账出差异清单）；stdout 只走协议，业务打印全部重定向 stderr |
 | `test_mcp.py` | MCP server 端到端自测（握手/列工具/调工具/错误处理/拒答边界/数据查询） |

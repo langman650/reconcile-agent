@@ -25,6 +25,7 @@ rules-opco.md.bak
 reports/
 *.log
 cache.json
+data_sources.json
 
 # ---- 工具 / 项目元数据 ----
 .workbuddy/

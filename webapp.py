@@ -11,8 +11,10 @@ import ask
 import data_query
 import ops_store
 import router
+import reconcile_daily
+from datetime import datetime
 from pathlib import Path
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -385,3 +387,202 @@ def api_ops_rollback(a: OpAction, _auth: None = Depends(_require_ops_auth)):
     if not r["ok"]:
         raise HTTPException(400, r["message"])
     return r
+
+
+# ---------------------------------------------------------------- 收款差异对账
+
+# 数据源配置落盘：JSON 文件存库类型/连接/表名。只存配置不含明文密码（mysql 密码
+# 走环境变量，见 README）。写配置需要运维口令，读配置（不含敏感字段）可匿名。
+DS_CONFIG_PATH = BASE / "data_sources.json"
+
+
+class DataSourceReq(BaseModel):
+    name: str = ""                    # 配置名（给人看的）
+    db_kind: str = "sqlite"           # sqlite / mysql
+    db_url: str = ""                  # sqlite 填文件路径；mysql 填 mysql://user:pass@host:port/db
+    channel_table: str = "channel_pay"
+    store_table: str = "store_pay"
+
+
+def _load_ds_config() -> dict:
+    if not DS_CONFIG_PATH.exists():
+        return {}
+    try:
+        return json.loads(DS_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_ds_config(cfg: dict) -> None:
+    DS_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _mask_url(url: str) -> str:
+    """MySQL URL 里的密码打码，避免把明文密码回显给前端。"""
+    if url.startswith("mysql://") and "@" in url:
+        head, tail = url.split("@", 1)
+        if ":" in head:
+            scheme_user = head.rsplit(":", 1)[0]
+            return f"{scheme_user}:****@{tail}"
+    return url
+
+
+@app.get("/api/reconcile/ds")
+def api_reconcile_ds_list():
+    """列出数据源配置（MySQL 密码打码，不泄明文）。"""
+    cfg = _load_ds_config()
+    return {"sources": [
+        {"name": k, "db_kind": v.get("db_kind", "sqlite"),
+         "db_url": _mask_url(v.get("db_url", "")),
+         "channel_table": v.get("channel_table", "channel_pay"),
+         "store_table": v.get("store_table", "store_pay")}
+        for k, v in cfg.items()
+    ]}
+
+
+@app.post("/api/reconcile/ds")
+def api_reconcile_ds_save(d: DataSourceReq, _auth: None = Depends(_require_ops_auth)):
+    """新增/覆盖一条数据源配置（需运维口令）。"""
+    if not d.name or not d.name.strip():
+        raise HTTPException(400, "配置名不能为空")
+    if d.db_kind not in ("sqlite", "mysql"):
+        raise HTTPException(400, f"不支持的数据库类型：{d.db_kind}（支持 sqlite / mysql）")
+    if not d.db_url.strip():
+        raise HTTPException(400, "数据库连接不能为空")
+    if not d.channel_table.strip() or not d.store_table.strip():
+        raise HTTPException(400, "渠道表名和门店表名不能为空")
+    cfg = _load_ds_config()
+    cfg[d.name.strip()] = {
+        "db_kind": d.db_kind, "db_url": d.db_url.strip(),
+        "channel_table": d.channel_table.strip(), "store_table": d.store_table.strip(),
+    }
+    _save_ds_config(cfg)
+    return {"ok": True, "name": d.name.strip()}
+
+
+@app.post("/api/reconcile/ds/delete")
+def api_reconcile_ds_delete(name: str = "", _auth: None = Depends(_require_ops_auth)):
+    """删除一条数据源配置（需运维口令）。"""
+    if not name.strip():
+        raise HTTPException(400, "配置名不能为空")
+    cfg = _load_ds_config()
+    if name.strip() not in cfg:
+        raise HTTPException(404, f"配置不存在：{name}")
+    del cfg[name.strip()]
+    _save_ds_config(cfg)
+    return {"ok": True}
+
+
+@app.post("/api/reconcile/run-ds")
+def api_reconcile_run_ds(d: DataSourceReq, _auth: None = Depends(_require_ops_auth)):
+    """功能3：按数据源配置抓库并对账，返回差异表结果。"""
+    day = datetime.now().strftime("%Y-%m-%d")
+    try:
+        ch, st = reconcile_daily.fetch_from_db(
+            d.db_kind, d.db_url, d.channel_table, d.store_table)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"抓库失败：{exc}")
+    result = reconcile_daily.compare(ch, st)
+    md, csvp = reconcile_daily.write_reports(
+        result, day, f"数据库.{d.channel_table}", f"数据库.{d.store_table}")
+    return {
+        "day": day,
+        "stats": result["stats"],
+        "diff_total": result["stats"]["diff_total"],
+        "report_md": str(md), "report_csv": str(csvp),
+        "diff_labels": reconcile_daily.DIFF_LABELS,
+    }
+
+
+@app.post("/api/reconcile/generate")
+def api_reconcile_generate(_auth: None = Depends(_require_ops_auth)):
+    """功能1：手动触发生成当天 1000+1000 条数据并对账（定时由 cron 走 deploy/daily_reconcile.sh）。"""
+    day = datetime.now().strftime("%Y-%m-%d")
+    ch = reconcile_daily.gen_channel_data(day, 1000)
+    st = reconcile_daily.gen_store_data(day, ch, 1000)
+    result = reconcile_daily.compare(ch, st)
+    md, csvp = reconcile_daily.write_reports(result, day, "渠道收款(自动生成)", "门店记账(自动生成)")
+    return {
+        "day": day,
+        "stats": result["stats"],
+        "diff_total": result["stats"]["diff_total"],
+        "report_md": str(md), "report_csv": str(csvp),
+    }
+
+
+@app.post("/api/reconcile/import")
+async def api_reconcile_import(
+    channel: UploadFile = File(...), store: UploadFile = File(...),
+    _auth: None = Depends(_require_ops_auth),
+):
+    """功能2：上传渠道收款 + 门店记账两份 CSV，校验模板后对账。"""
+    day = datetime.now().strftime("%Y-%m-%d")
+    try:
+        ch_text = (await channel.read()).decode("utf-8-sig")
+        st_text = (await store.read()).decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(400, f"文件编码不是 UTF-8：{exc}")
+
+    import io
+    import csv as _csv
+    try:
+        ch_rows = [r for r in _csv.DictReader(io.StringIO(ch_text))]
+        st_rows = [r for r in _csv.DictReader(io.StringIO(st_text))]
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(400, f"CSV 解析失败：{exc}")
+
+    # 校验模板
+    for name, rows, text in (("渠道收款", ch_rows, ch_text), ("门店记账", st_rows, st_text)):
+        if not rows:
+            raise HTTPException(400, f"{name} 文件为空或只有表头")
+        reader = _csv.DictReader(io.StringIO(text))
+        try:
+            reconcile_daily.validate_columns(list(reader.fieldnames or []), name)
+        except reconcile_daily.TemplateError as exc:
+            raise HTTPException(400, str(exc))
+
+    result = reconcile_daily.compare(ch_rows, st_rows)
+    md, csvp = reconcile_daily.write_reports(result, day, channel.filename, store.filename)
+    return {
+        "day": day,
+        "stats": result["stats"],
+        "diff_total": result["stats"]["diff_total"],
+        "report_md": str(md), "report_csv": str(csvp),
+    }
+
+
+@app.get("/api/reconcile/reports")
+def api_reconcile_reports():
+    """列出已生成的收款差异表（MD + CSV 配对）。"""
+    if not reconcile_daily.OUTDIR.exists():
+        return {"reports": []}
+    mds = sorted(reconcile_daily.OUTDIR.glob("收款差异表-*.md"), reverse=True)
+    return {"reports": [{"day": f.stem.replace("收款差异表-", ""),
+                         "md": str(f), "csv": str(f.with_suffix(".csv"))} for f in mds]}
+
+
+@app.get("/api/reconcile/template")
+def api_reconcile_template():
+    """下载数据模板（渠道收款 / 门店记账两份，含表头 + 示例行），供用户照着填。"""
+    header = ",".join(reconcile_daily.COLUMNS)
+    example = "PAY202611290001,微信,001,199.00,2026-11-29 09:01:23,已支付"
+    body = f"{header}\n{example}\n"
+    # Content-Disposition 用 ASCII 文件名，中文名放 filename*（RFC 5987），避免 latin-1 编码报错
+    return StreamingResponse(
+        iter([body]), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition":
+                 "attachment; filename=reconcile_template.csv; filename*=UTF-8''%E6%94%B6%E6%AC%BE%E6%95%B0%E6%8D%AE%E6%A8%A1%E6%9D%BF.csv"})
+
+
+@app.get("/api/reconcile/download")
+def api_reconcile_download(path: str = ""):
+    """下载指定的差异表文件（只允许 reports 目录内的文件，防目录穿越）。"""
+    p = Path(path)
+    if not p.is_absolute():
+        p = BASE / p
+    p = p.resolve()
+    if p.parent.resolve() != reconcile_daily.OUTDIR.resolve():
+        raise HTTPException(403, "只能下载 reports 目录下的差异表文件")
+    if not p.exists():
+        raise HTTPException(404, "文件不存在")
+    return FileResponse(p, filename=p.name)

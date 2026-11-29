@@ -251,6 +251,34 @@
   .snap-before{color:var(--muted)}
   .snap-after{color:var(--good)}
 
+  /* 收款差异对账面板 */
+  .rec-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.9rem}
+  .rec-sec{margin-top:.9rem;padding-top:.8rem;border-top:1px dashed rgba(255,255,255,.1)}
+  .rec-label{font-size:.82rem;color:var(--muted);margin-bottom:.5rem}
+  .rec-import{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+  .rec-file{font-size:.8rem;color:#a9b4cb;display:inline-flex;align-items:center;gap:.4rem}
+  .rec-file input{font-size:.78rem;color:var(--muted)}
+  .rec-ds{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  .rec-inp{
+    padding:.4rem .6rem;border-radius:8px;border:1px solid rgba(255,255,255,.14);
+    background:rgba(0,0,0,.18);color:#e6ecf8;font-size:.8rem;font-family:inherit;
+    min-width:150px;flex:1 1 150px;
+  }
+  .rec-inp:focus{outline:none;border-color:rgba(91,140,255,.6)}
+  .rec-ds-list{margin-top:.6rem;display:flex;flex-direction:column;gap:.4rem}
+  .rec-ds-item{font-size:.8rem;color:#a9b4cb;background:rgba(0,0,0,.18);padding:.4rem .7rem;border-radius:8px;
+    display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .rec-ds-item b{color:#a8c4ff;font-weight:600}
+  .rec-ds-item .rec-del{color:var(--bad);cursor:pointer;margin-left:auto}
+  .rec-result{margin-top:.9rem;font-size:.85rem;line-height:1.8;white-space:pre-wrap;
+    background:rgba(0,0,0,.2);border-radius:10px;padding:.7rem .9rem;color:#dbe2f2}
+  .rec-result a{color:#8fb4ff}
+  .rec-result .rec-err{color:var(--bad)}
+  .rec-reports{display:flex;flex-direction:column;gap:.4rem}
+  .rec-report-item{font-size:.8rem;color:#a9b4cb;display:flex;align-items:center;gap:.6rem}
+  .rec-report-item a{color:#8fb4ff;text-decoration:none}
+  .rec-report-item a:hover{text-decoration:underline}
+
   @media (max-width:560px){
     .wrap{padding:1.4rem .8rem 4rem}
     .row{gap:.6rem}
@@ -301,6 +329,44 @@
   <div class="card" id="ops-panel">
     <div class="ops-title">待审批操作单 <span class="ops-note">AI 只能提案，批准/驳回/回滚仅限人工</span></div>
     <div id="ops-list" class="ops-list">加载中……</div>
+  </div>
+
+  <div class="card" id="reconcile-panel">
+    <div class="ops-title">收款差异对账 <span class="ops-note">每日自动生成 / 手工导入 / 抓数据库</span></div>
+
+    <div class="rec-actions">
+      <button class="chip" onclick="recGenerate()">⚙ 生成今天数据并对账</button>
+      <button class="chip" onclick="recDownloadTemplate()">⬇ 下载数据模板</button>
+    </div>
+
+    <div class="rec-sec">
+      <div class="rec-label">手工导入（功能2）</div>
+      <div class="rec-import">
+        <label class="rec-file">渠道收款 CSV <input type="file" id="rec-channel" accept=".csv"></label>
+        <label class="rec-file">门店记账 CSV <input type="file" id="rec-store" accept=".csv"></label>
+        <button class="chip" onclick="recImport()">导入并对账</button>
+      </div>
+    </div>
+
+    <div class="rec-sec">
+      <div class="rec-label">数据源配置（功能3）</div>
+      <div class="rec-ds">
+        <input class="rec-inp" id="ds-name" placeholder="配置名">
+        <select class="rec-inp" id="ds-kind"><option value="sqlite">SQLite</option><option value="mysql">MySQL</option></select>
+        <input class="rec-inp" id="ds-url" placeholder="sqlite填文件路径 / mysql填 mysql://user:pass@host:port/db">
+        <input class="rec-inp" id="ds-ctable" placeholder="渠道表名，默认 channel_pay">
+        <input class="rec-inp" id="ds-stable" placeholder="门店表名，默认 store_pay">
+        <button class="chip" onclick="recSaveDs()">保存配置</button>
+        <button class="chip" onclick="recRunDs()">抓库并对账</button>
+      </div>
+      <div id="ds-list" class="rec-ds-list"></div>
+    </div>
+
+    <div id="rec-result" class="rec-result"></div>
+    <div class="rec-sec">
+      <div class="rec-label">历史差异表</div>
+      <div id="rec-reports" class="rec-reports"></div>
+    </div>
   </div>
 
   <div id="out"></div>
@@ -698,7 +764,138 @@ async function opAction(action, opId){
   }catch(e){ alert('操作失败：'+e.message); }
   loadOps();
 }
-loadOps();
+
+// ---------------- 收款差异对账 ----------------
+// 复用 opsHeaders 的运维口令鉴权（X-Ops-Token）。对账动作属于运维/业务操作，统一走同一道口令。
+function recResultBox(html){
+  const box = document.getElementById('rec-result');
+  box.innerHTML = html;
+}
+function recErr(msg){ recResultBox(`<span class="rec-err">✗ ${esc(msg)}</span>`); }
+
+async function recGenerate(){
+  recResultBox('<span class="loading"><span class="spinner"></span>正在生成 1000+1000 条数据并对账……</span>');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/generate', {method:'POST', headers: opsHeaders(null, true)}, 30000);
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '生成失败');
+    recResultBox(`✅ ${r.day} 对账完成：渠道 ${r.stats.channel_total} 笔 / 门店 ${r.stats.store_total} 笔，平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
+    loadRecReports();
+  }catch(e){ recErr(e.message); }
+}
+
+function recDownloadTemplate(){ window.location.href = '/api/reconcile/template'; }
+
+async function recImport(){
+  const ch = document.getElementById('rec-channel').files[0];
+  const st = document.getElementById('rec-store').files[0];
+  if(!ch || !st){ recErr('请先选择渠道收款和门店记账两个 CSV 文件'); return; }
+  recResultBox('<span class="loading"><span class="spinner"></span>正在导入并对账……</span>');
+  try{
+    const fd = new FormData();
+    fd.append('channel', ch); fd.append('store', st);
+    const resp = await fetchWithTimeout('/api/reconcile/import', {method:'POST', headers: opsHeaders(null, true), body: fd}, 30000);
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '导入失败');
+    recResultBox(`✅ 导入对账完成：平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
+    loadRecReports();
+  }catch(e){ recErr(e.message); }
+}
+
+async function recSaveDs(){
+  const name = document.getElementById('ds-name').value.trim();
+  const db_kind = document.getElementById('ds-kind').value;
+  const db_url = document.getElementById('ds-url').value.trim();
+  const channel_table = document.getElementById('ds-ctable').value.trim() || 'channel_pay';
+  const store_table = document.getElementById('ds-stable').value.trim() || 'store_pay';
+  if(!name || !db_url){ recErr('请填写配置名和数据库连接'); return; }
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/ds', {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({name, db_kind, db_url, channel_table, store_table})});
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '保存失败');
+    recResultBox(`✅ 数据源「${esc(r.name)}」已保存`);
+    loadRecDs();
+  }catch(e){ recErr(e.message); }
+}
+
+async function recRunDs(){
+  const name = document.getElementById('ds-name').value.trim();
+  const db_kind = document.getElementById('ds-kind').value;
+  const db_url = document.getElementById('ds-url').value.trim();
+  const channel_table = document.getElementById('ds-ctable').value.trim() || 'channel_pay';
+  const store_table = document.getElementById('ds-stable').value.trim() || 'store_pay';
+  if(!db_url){ recErr('请填写数据库连接（或先从下方配置列表选一条）'); return; }
+  recResultBox('<span class="loading"><span class="spinner"></span>正在抓库并对账……</span>');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/run-ds', {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({name, db_kind, db_url, channel_table, store_table})});
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '抓库失败');
+    recResultBox(`✅ 抓库对账完成：平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
+      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
+    loadRecReports();
+  }catch(e){ recErr(e.message); }
+}
+
+async function loadRecDs(){
+  const box = document.getElementById('ds-list');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/ds');
+    const r = await resp.json();
+    const srcs = r.sources || [];
+    if(!srcs.length){ box.innerHTML = '<div class="rec-ds-item">暂无数据源配置</div>'; return; }
+    box.innerHTML = srcs.map(s=>`<div class="rec-ds-item">
+      <b>${esc(s.name)}</b> <span>${esc(s.db_kind)}</span>
+      <span>${esc(s.db_url)}</span> <span>渠道表 ${esc(s.channel_table)} / 门店表 ${esc(s.store_table)}</span>
+      <button class="chip" onclick="recUseDs('${esc(s.name)}')">选用</button>
+      <span class="rec-del" onclick="recDelDs('${esc(s.name)}')">删除</span>
+    </div>`).join('');
+  }catch(e){ box.innerHTML = '<div class="rec-ds-item">加载失败</div>'; }
+}
+
+function recUseDs(name){
+  document.getElementById('ds-name').value = name;
+  recResultBox(`已选用配置「${esc(name)}」。如需按名抓库，请补全连接后点「抓库并对账」。`);
+}
+
+async function recDelDs(name){
+  if(!confirm('确认删除数据源「'+name+'」？')) return;
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/ds/delete?name='+encodeURIComponent(name), {method:'POST', headers: opsHeaders(null, true)});
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '删除失败');
+    loadRecDs();
+  }catch(e){ recErr(e.message); }
+}
+
+async function loadRecReports(){
+  const box = document.getElementById('rec-reports');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/reports');
+    const r = await resp.json();
+    const list = r.reports || [];
+    if(!list.length){ box.innerHTML = '<div class="rec-report-item">暂无差异表</div>'; return; }
+    box.innerHTML = list.slice(0, 10).map(x=>`<div class="rec-report-item">
+      <span>${esc(x.day)}</span>
+      <a href="/api/reconcile/download?path=${encodeURIComponent(x.md)}" target="_blank">MD</a>
+      <a href="/api/reconcile/download?path=${encodeURIComponent(x.csv)}" target="_blank">CSV</a>
+    </div>`).join('');
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">加载失败</div>'; }
+}
+
+loadRecDs();
+loadRecReports();
 </script>
 </body>
 </html>
