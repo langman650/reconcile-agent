@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>业务规则问答 · RuleQA</title>
+<title>reconcile-agent · 门店业务智能体</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b8cff'/%3E%3Ctext x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ER%3C/text%3E%3C/svg%3E">
 <style>
   :root{
@@ -264,13 +264,13 @@
     <div class="logo">
       <div class="logo-mark">R</div>
       <div>
-        <h1>业务规则问答</h1>
-        <div class="sub">RuleQA · BM25 检索 + 本地大模型 · 回答必附条款依据</div>
+        <h1>reconcile-agent</h1>
+        <div class="sub">门店业务智能体 · 查数据 / 问规则 / 下单（人审批）/ 对账</div>
       </div>
     </div>
     <div class="badges">
       <span class="badge"><span class="dot"></span>服务在线</span>
-      <span class="badge" id="kb-badge">知识库：业务规则</span>
+      <span class="badge" id="kb-badge">业务智能体</span>
       <span class="badge">双闸门防幻觉</span>
       <span class="badge">数据不出本机</span>
     </div>
@@ -279,7 +279,7 @@
   <div class="card ask-box">
     <textarea id="q" placeholder="输入业务问题，例如：满减门槛怎么判断？或：0.18裸铜库存多少？"></textarea>
     <div class="row">
-      <span class="scope-hint">规则问答 + 数据查询：门店营销计价/优惠/退款/对账规则，库存/物料/历史订单数据</span>
+      <span class="scope-hint">查数据 + 问规则 + 下单：库存/物料/历史订单，门店营销计价/优惠/退款/对账规则</span>
       <button id="btn" onclick="doAsk()">提问</button>
     </div>
     <div class="guide">不知道问什么？点一下试试：

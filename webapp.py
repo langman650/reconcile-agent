@@ -1,4 +1,4 @@
-"""规则问答 Web 服务：包一层 HTTP，核心逻辑全部复用 ask.py"""
+"""业务智能体 Web 服务：包一层 HTTP，核心逻辑复用 ask / data_query / ops_store / router"""
 import hmac
 import json
 import os
@@ -16,7 +16,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="业务规则问答")
+app = FastAPI(title="门店业务智能体")
 BASE = Path(__file__).resolve().parent
 
 index = ask.RuleIndex(ask.load_rules(ask.RULES_PATH), ask.RULES_PATH)

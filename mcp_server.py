@@ -1,21 +1,21 @@
-"""规则问答 MCP Server：把 ask.py / reconcile_job.py 包成标准 MCP 工具，给流程与 Agent 平台调用。
+"""业务智能体 MCP Server：把 ask.py / reconcile_job.py / data_query.py / ops_store.py 包成标准 MCP 工具，给流程与 Agent 平台调用。
 
 零依赖实现 MCP（Model Context Protocol）：stdio 上的 JSON-RPC 2.0，换行分隔消息。
 协议就四个方法，手写比引 SDK 更贴合本项目「纯标准库」的底线（PyPI 下载在这台机器上
 本来就不可用，见 README 坑 1）：
   initialize            → 握手，声明 tools 能力
-  tools/list            → 列出两个工具
+  tools/list            → 列出四个工具
   tools/call            → 真正干活
   ping                  → 原样回 pong
 
-工具：
+工具（对应智能体的四能力）：
   ask_rules      业务问题 → 规则答案（走 ask.py 全链路：同义词归一 + FAQ 钉定 + 双闸门，
                  Ollama 没起自动降级抽取式，调用方无感）
-  reconcile      渠道/平台两份账单 CSV → 逐笔比对差异清单（复用 reconcile_job，
-                 差异附条款解释，报告落 reports/）
   query_data     只读查业务数据：库存 / 物料 / 历史订单
   propose_write  写操作提案（销售下单）：过闸门生成待审批操作单，不直接写库；
                  刻意不提供审批工具——AI 只能提案，人才能批（防 AI 误操作）
+  reconcile      渠道/平台两份账单 CSV → 逐笔比对差异清单（复用 reconcile_job，
+                 差异附条款解释，报告落 reports/）
 
 启动（任一 MCP 客户端 / Agent 平台里注册）：
   python mcp_server.py
@@ -36,7 +36,7 @@ import reconcile_job  # noqa: E402
 import data_query  # noqa: E402
 import ops_store  # noqa: E402
 
-SERVER_NAME = "rule-qa"
+SERVER_NAME = "reconcile-agent"
 SERVER_VERSION = "1.0.0"
 PROTOCOL_VERSION = "2024-11-05"
 

@@ -21,7 +21,7 @@ def recv():
 
 send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
 r = recv()
-assert r["result"]["serverInfo"]["name"] == "rule-qa", r
+assert r["result"]["serverInfo"]["name"] == "reconcile-agent", r
 print("1. initialize OK:", r["result"]["serverInfo"], "协议", r["result"]["protocolVersion"])
 
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})   # 通知，不应答

@@ -20,6 +20,12 @@ vendor/
 rules-demo.md.bak
 rules-opco.md.bak
 
+# ---- 运行时产物（业务数据库 / 对账报告 / 日志 / 缓存，都不进仓库）----
+*.db
+reports/
+*.log
+cache.json
+
 # ---- 工具 / 项目元数据 ----
 .workbuddy/
 .idea/

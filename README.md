@@ -1,8 +1,10 @@
-# 对账异常诊断助手 · P0 零额度版
+# reconcile-agent · 门店业务智能体
 
-一句话：一个**业务智能体**——输入一句业务话，它自己判断该「查数据」「问规则」还是「下单」，四件事各归其位：**查数据、问规则、写操作（人审批）、对账**。
+一个**业务智能体**（business agent），不是问答系统：输入一句业务话，它自己判断该「查数据」「问规则」还是「下单」，四件事各归其位——**查数据、问规则、写操作（人审批）、对账**。
 
 规则里没有的老实说「规则中未覆盖」；写操作它只提方案，**落不落账由人拍板**——账务场景，答错比不答严重，乱写账比答错更严重。
+
+> 规则检索只是四能力之一。真正让一个"问答程序"长成"业务智能体"的，是**意图分诊驱动的多能力编排** + **写操作安全护栏**（AI 只能提案、人审批、原子执行、可回滚）+ **对账业务嵌入**。
 
 ## 它能做四件事
 
@@ -536,7 +538,7 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 
 | 文件 | 说明 |
 |---|---|
-| `ask.py` | 规则问答唯一入口，435 行，纯标准库；`--rules` 切换规则库 |
+| `ask.py` | 「问规则」能力入口（检索 + 双闸门 + 生成），纯标准库；`RuleIndex` 建索引 + `ask()` 全链路 |
 | `verify.py` | 一键验收，退出码 0/1，可接 CI；`--llm` 验生成层 |
 | `deploy-guide.md` | 上云部署完整手册（买服务器→Ollama→FastAPI→Nginx→演示脚本） |
 | `reading-roadmap.md` | ask.py 六阶段阅读路线图（Python 学习用） |
@@ -545,7 +547,7 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 | `faq.md` | 高频口语问法 → 规则号映射表（线上 uncovered.log 挖出，FAQ 短路用） |
 | `reconcile_job.py` | 定时对账 + 差异报告（纯标准库，CSV 进 MD 报告出）；每条差异调 `ask(offline=True)` 附条款解释，问法用 verify 验收过的原句防概念闸门误拦 |
 | `eval_rewrite.py` | rewrite 层评估：uncovered.log 真实问法为评估集，裸检索 vs rewrite 对照，改坏/超纲误放行一票否决 |
-| `mcp_server.py` | MCP server（stdio JSON-RPC 2.0，零依赖手写）：工具 `ask_rules`（问答全链路）+ `reconcile`（对账出差异清单）+ `query_data`（查库存/物料/订单，只读）；stdout 只走协议，业务打印全部重定向 stderr |
+| `mcp_server.py` | MCP server（stdio JSON-RPC 2.0，零依赖手写）：工具 `ask_rules`（问规则）+ `query_data`（查库存/物料/订单，只读）+ `propose_write`（下单提案，无审批工具）+ `reconcile`（对账出差异清单）；stdout 只走协议，业务打印全部重定向 stderr |
 | `test_mcp.py` | MCP server 端到端自测（握手/列工具/调工具/错误处理/拒答边界/数据查询） |
 | `seed_biz_data.py` | 造样例业务数据（SQLite `biz_data.db`：物料/库存/订单三张表，脱敏虚构，幂等可重跑） |
 | `data_query.py` | 业务数据查询模块（纯标准库 sqlite3，只读）：查库存结存/物料计价口径/历史订单单价，供 MCP 与 webapp 复用 |
