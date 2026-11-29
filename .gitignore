@@ -1,0 +1,28 @@
+# ---- 环境变量 / 密钥（绝不进仓库）----
+.env
+.env.*
+!.env.example
+
+# ---- Python 虚拟环境 / 缓存 ----
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ---- 未接入程序的依赖残留（README 已注明可整目录删除）----
+vendor/
+
+# ---- 废弃的旧规则库备份 ----
+*.bak
+*.bak-*
+rules-demo.md.bak
+rules-opco.md.bak
+
+# ---- 工具 / 项目元数据 ----
+.workbuddy/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

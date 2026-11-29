@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>业务规则问答 · RuleQA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b8cff'/%3E%3Ctext x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ER%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0a0e1a;
+    --panel:rgba(255,255,255,.04);
+    --panel-border:rgba(255,255,255,.08);
+    --text:#e8ecf5;
+    --muted:#8b94ad;
+    --accent:#5b8cff;
+    --accent2:#9b5cff;
+    --accent3:#00d4c8;
+    --good:#34d399;
+    --warn:#fbbf24;
+    --bad:#fb7185;
+    --info:#60a5fa;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text);
+    min-height:100vh;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(91,140,255,.18), transparent 60%),
+      radial-gradient(1000px 500px at 100% 0%, rgba(155,92,255,.15), transparent 55%),
+      radial-gradient(900px 600px at 50% 120%, rgba(0,212,200,.10), transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  .wrap{max-width:780px;margin:0 auto;padding:2.4rem 1.2rem 5rem}
+
+  /* 顶部 */
+  header{margin-bottom:1.6rem}
+  .logo{
+    display:flex;align-items:center;gap:.8rem;
+  }
+  .logo-mark{
+    width:44px;height:44px;border-radius:12px;flex:none;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:flex;align-items:center;justify-content:center;
+    font-size:1.3rem;font-weight:800;color:#fff;
+    box-shadow:0 6px 20px rgba(91,140,255,.45);
+    position:relative;overflow:hidden;
+  }
+  .logo-mark::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+    transform:translateX(-100%);
+    animation:shine 3.5s ease-in-out infinite;
+  }
+  @keyframes shine{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  .logo h1{margin:0;font-size:1.35rem;font-weight:700;letter-spacing:.5px}
+  .logo .sub{font-size:.8rem;color:var(--muted);margin-top:2px}
+  .badges{margin-top:.9rem;display:flex;gap:.5rem;flex-wrap:wrap}
+  .badge{
+    font-size:.72rem;padding:.28rem .6rem;border-radius:999px;
+    border:1px solid var(--panel-border);background:var(--panel);
+    color:var(--muted);display:inline-flex;align-items:center;gap:.35rem;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+
+  /* 面板卡片 */
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-border);
+    border-radius:16px;
+    padding:1.1rem 1.2rem;
+    margin-top:1rem;
+    backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    box-shadow:0 8px 30px rgba(0,0,0,.25);
+    animation:rise .35s ease both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* 输入 */
+  .ask-box{position:relative}
+  textarea{
+    width:100%;min-height:78px;resize:vertical;
+    background:rgba(0,0,0,.25);
+    border:1px solid var(--panel-border);
+    border-radius:12px;
+    color:var(--text);
+    font-size:.98rem;line-height:1.6;
+    padding:.8rem .9rem;
+    outline:none;
+    transition:border-color .2s, box-shadow .2s;
+  }
+  textarea:focus{
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(91,140,255,.18), 0 0 24px rgba(91,140,255,.12);
+  }
+  textarea::placeholder{color:#5a6478}
+  .row{display:flex;align-items:center;gap:.9rem;margin-top:.9rem;flex-wrap:wrap}
+  .scope-hint{font-size:.82rem;color:var(--muted);line-height:1.5}
+  button{
+    margin-left:auto;
+    padding:.6rem 1.6rem;
+    border:0;border-radius:10px;cursor:pointer;
+    font-size:.95rem;font-weight:600;color:#fff;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    box-shadow:0 4px 18px rgba(91,140,255,.4);
+    transition:transform .15s, box-shadow .2s, filter .2s;
+  }
+  button:hover{transform:translateY(-1px);box-shadow:0 8px 26px rgba(91,140,255,.55);filter:brightness(1.06)}
+  button:active{transform:translateY(0)}
+  button:disabled{opacity:.6;cursor:default;transform:none}
+
+  /* 引导 */
+  .guide{color:var(--muted);font-size:.82rem;margin-top:.85rem;line-height:2}
+  .guide b{
+    color:#a8c4ff;cursor:pointer;font-weight:600;
+    padding:.18rem .5rem;border-radius:8px;
+    background:rgba(91,140,255,.08);
+    transition:.2s;
+  }
+  .guide b:hover{background:rgba(91,140,255,.2);color:#fff}
+  /* 待审批操作单 */
+  .ops-title{font-size:.9rem;font-weight:600;margin-bottom:.6rem}
+  .ops-note{font-size:.75rem;color:var(--muted);font-weight:400;margin-left:.5rem}
+  .ops-list{display:flex;flex-direction:column;gap:.6rem}
+  .ops-empty{font-size:.82rem;color:var(--muted);padding:.4rem 0}
+  .ops-item{background:rgba(0,0,0,.18);border-radius:10px;padding:.6rem .8rem;font-size:.85rem}
+  .ops-head{display:flex;align-items:center;gap:.6rem;margin-bottom:.3rem}
+  .ops-no{font-family:ui-monospace,Consolas,monospace;color:#a8c4ff}
+  .ops-time{font-size:.72rem;color:var(--muted);margin-left:auto}
+  .ops-line{line-height:1.8}
+  .ops-basis{font-size:.78rem;color:var(--muted);margin-top:.25rem}
+  .ops-acts{margin-top:.5rem;display:flex;gap:.5rem}
+  .op-approve{background:rgba(80,220,140,.15);border-color:rgba(80,220,140,.4)}
+  .op-approve:hover{background:rgba(80,220,140,.3)}
+  .op-reject{background:rgba(255,120,120,.12);border-color:rgba(255,120,120,.4)}
+  .op-reject:hover{background:rgba(255,120,120,.25)}
+  .chip{
+    color:#a8c4ff;cursor:pointer;font-weight:600;font-family:inherit;
+    font-size:.82rem;line-height:1.6;
+    padding:.18rem .5rem;border-radius:8px;border:1px solid transparent;
+    background:rgba(91,140,255,.08);
+    transition:.2s;
+  }
+  .chip:hover{background:rgba(91,140,255,.2);color:#fff;border-color:rgba(91,140,255,.4)}
+
+  /* 回答标签 */
+  .tag{
+    display:inline-block;padding:.16rem .6rem;border-radius:999px;
+    font-size:.72rem;margin-left:.6rem;vertical-align:middle;
+    font-weight:600;letter-spacing:.3px;
+  }
+  .llm{background:rgba(52,211,153,.15);color:var(--good);border:1px solid rgba(52,211,153,.3)}
+  .ext{background:rgba(251,191,36,.15);color:var(--warn);border:1px solid rgba(251,191,36,.3)}
+  .gate{background:rgba(251,113,133,.15);color:var(--bad);border:1px solid rgba(251,113,133,.3)}
+  .meta{background:rgba(96,165,250,.15);color:var(--info);border:1px solid rgba(96,165,250,.3)}
+
+  .q-title{font-size:1.02rem;font-weight:700;line-height:1.5}
+  .answer{margin:.7rem 0 .3rem;font-size:.95rem;line-height:1.8;white-space:pre-wrap;color:#dbe2f2}
+  .answer::selection{background:rgba(91,140,255,.35)}
+
+  .ref{
+    margin-top:.7rem;padding-top:.7rem;
+    border-top:1px dashed rgba(255,255,255,.1);
+    font-size:.8rem;color:var(--muted);
+  }
+  .ref b{color:#8fb4ff;font-weight:600}
+  .ref-item{
+    margin-top:.55rem;padding:.55rem .7rem;
+    background:rgba(0,0,0,.18);
+    border-left:2px solid rgba(91,140,255,.4);
+    border-radius:8px;
+  }
+  .ref-item .ref-head{display:flex;align-items:baseline;gap:.5rem;margin-bottom:.3rem}
+  .ref-item .ref-no{color:#8fb4ff;font-weight:700}
+  .ref-item .ref-title{color:#c3cee8;font-weight:600}
+  .ref-item .ref-score{color:#5a6478;font-size:.72rem}
+  .ref-item .ref-text{color:#98a3ba;line-height:1.7;white-space:pre-wrap;font-size:.8rem}
+  .hl{
+    color:#ffd54a;font-weight:600;
+    background:rgba(251,191,36,.14);
+    padding:0 2px;border-radius:3px;
+  }
+  .hint{
+    margin-top:.6rem;font-size:.8rem;color:#7d879c;
+    white-space:pre-wrap;line-height:1.7;
+    background:rgba(0,0,0,.18);
+    padding:.6rem .8rem;border-radius:10px;
+  }
+  .sugg{
+    margin-top:.6rem;font-size:.82rem;color:var(--muted);line-height:2;
+  }
+  .sugg .sugg-chip{
+    margin:0 .35rem .2rem 0;
+  }
+
+  /* 加载动画 */
+  .loading{display:flex;align-items:center;gap:.7rem;color:var(--muted);font-size:.9rem}
+  .spinner{
+    width:18px;height:18px;border-radius:50%;flex:none;
+    border:2px solid rgba(255,255,255,.12);
+    border-top-color:var(--accent);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .err{border-left:3px solid var(--bad)}
+  .err b{color:var(--bad)}
+
+  /* 流式：阶段提示 + 草稿（先给人看，final 到达后整体替换为校订版） */
+  .stage-line{display:flex;align-items:center;gap:.7rem;color:var(--muted);font-size:.9rem}
+  .draft-wrap{margin-top:.2rem}
+  .draft-tag{
+    font-size:.72rem;color:var(--muted);letter-spacing:.02em;
+    margin-bottom:.35rem;opacity:.85;
+  }
+  .draft-tag::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;
+    background:var(--accent);margin-right:.35rem;vertical-align:middle;animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+  .draft{color:var(--muted);font-size:.92rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  /* 提案快照 diff */
+  .snap{margin-top:.5rem;font-size:.8rem;line-height:1.7}
+  .snap-head{color:var(--muted);margin-bottom:.2rem}
+  .snap-row{display:flex;gap:.5rem}
+  .snap-key{color:var(--muted);flex:none;min-width:5.5rem}
+  .snap-before{color:var(--muted)}
+  .snap-after{color:var(--good)}
+
+  @media (max-width:560px){
+    .wrap{padding:1.4rem .8rem 4rem}
+    .row{gap:.6rem}
+    button{margin-left:0;width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">
+      <div class="logo-mark">R</div>
+      <div>
+        <h1>业务规则问答</h1>
+        <div class="sub">RuleQA · BM25 检索 + 本地大模型 · 回答必附条款依据</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge"><span class="dot"></span>服务在线</span>
+      <span class="badge" id="kb-badge">知识库：业务规则</span>
+      <span class="badge">双闸门防幻觉</span>
+      <span class="badge">数据不出本机</span>
+    </div>
+  </header>
+
+  <div class="card ask-box">
+    <textarea id="q" placeholder="输入业务问题，例如：满减门槛怎么判断？或：0.18裸铜库存多少？"></textarea>
+    <div class="row">
+      <span class="scope-hint">规则问答 + 数据查询：门店营销计价/优惠/退款/对账规则，库存/物料/历史订单数据</span>
+      <button id="btn" onclick="doAsk()">提问</button>
+    </div>
+    <div class="guide">不知道问什么？点一下试试：
+      <button class="chip" onclick="ask('满减门槛怎么判断')">满减门槛怎么判断</button>
+      <button class="chip" onclick="ask('会不会超卖')">会不会超卖</button>
+      <button class="chip" onclick="ask('退款 8000 元谁审批')">退款8000谁审批</button>
+      <button class="chip" onclick="ask('多个整单活动同时命中怎么办')">多个活动同时命中</button>
+      <button class="chip" onclick="ask('单边账怎么处理')">单边账怎么处理</button>
+      <button class="chip" onclick="ask('对账差异超过多少金额需要人工复核')">对账差异多少要复核</button>
+      <button class="chip" onclick="ask('有哪些规则')">有哪些规则</button>
+    </div>
+    <div class="guide">查数据（样例库，只读）：
+      <button class="chip" onclick="ask('0.18裸铜库存多少')">0.18裸铜库存</button>
+      <button class="chip" onclick="ask('0.15裸铜线结存多少')">0.15裸铜结存</button>
+      <button class="chip" onclick="ask('C001 上次单价多少')">C001 上次单价</button>
+    </div>
+  </div>
+
+  <div class="card" id="ops-panel">
+    <div class="ops-title">待审批操作单 <span class="ops-note">AI 只能提案，批准/驳回/回滚仅限人工</span></div>
+    <div id="ops-list" class="ops-list">加载中……</div>
+  </div>
+
+  <div id="out"></div>
+</div>
+
+<script>
+function askSample(t){document.getElementById('q').value=t;doAsk();}
+// 示例 chip 按钮统一走 ask()；与 askSample 等价，保留两个名字便于外部链接复用
+function ask(t){askSample(t);}
+// 全局转义：doAsk / loadOps 共用。
+// 曾经只定义在 doAsk 内部，导致查数据和操作单面板渲染时 ReferenceError（页面像卡死）。
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+// 统一超时：网络卡住时不再让页面永远停在“加载中……”
+async function fetchWithTimeout(url, opts={}, ms=15000){
+  const ctl = new AbortController();
+  const tid = setTimeout(()=>ctl.abort(), ms);
+  try{ return await fetch(url, {...opts, signal: ctl.signal}); }
+  finally{ clearTimeout(tid); }
+}
+// 兜底：任何未捕获的异步错误都显示出来，不再静默“死机”
+window.addEventListener('unhandledrejection', function(e){
+  const out = document.getElementById('out');
+  if(out && out.children.length === 0){
+    const msg = e.reason && e.reason.message ? e.reason.message : String(e.reason || '未知错误');
+    out.innerHTML = '<div class="card err">页面出错了：' + esc(msg) + '</div>';
+  }
+});
+// 页面加载后动态读规则库条数，填充知识库徽章，避免条数写死与 rules.md 脱节
+(async function(){
+  try{
+    const m = await (await fetchWithTimeout('/api/meta')).json();
+    const el = document.getElementById('kb-badge');
+    if(el && m.count) el.textContent = `知识库：${m.label} ${m.count} 条`;
+  }catch(e){/* 徽章留默认文案即可，不影响提问 */}
+})();
+// 消费 /api/route/stream 的 SSE 流：stage 更新进度、delta 实时显示草稿、final 返回最终响应。
+async function consumeRouteStream(resp, card){
+  if(!resp.body) throw new Error('浏览器不支持流式响应');
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder('utf-8');
+  let buf = '', result = null, stageEl = null, draftEl = null;
+
+  const setStage = (txt)=>{
+    if(!stageEl){
+      card.innerHTML = '';
+      stageEl = document.createElement('div');
+      stageEl.className = 'stage-line';
+      stageEl.innerHTML = '<span class="spinner"></span><span class="stage-txt"></span>';
+      card.appendChild(stageEl);
+    }
+    stageEl.querySelector('.stage-txt').textContent = txt;
+  };
+  const ensureDraft = ()=>{
+    if(!draftEl){
+      card.innerHTML = '';
+      const wrap = document.createElement('div');
+      wrap.className = 'draft-wrap';
+      const tag = document.createElement('div');
+      tag.className = 'draft-tag';
+      tag.textContent = '草稿 · 生成中（完成后自动校订为定稿）';
+      draftEl = document.createElement('div');
+      draftEl.className = 'draft';
+      wrap.appendChild(tag);
+      wrap.appendChild(draftEl);
+      card.appendChild(wrap);
+    }
+    return draftEl;
+  };
+
+  while(true){
+    const {value, done} = await reader.read();
+    if(done) break;
+    buf += dec.decode(value, {stream:true});
+    let i;
+    while((i = buf.indexOf('\n\n')) >= 0){
+      const frame = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      let ev = 'message', data = '';
+      frame.split('\n').forEach(line=>{
+        if(line.startsWith('event:')) ev = line.slice(6).trim();
+        else if(line.startsWith('data:')) data += line.slice(5).trim();
+      });
+      if(!data) continue;
+      let obj;
+      try{ obj = JSON.parse(data); }catch(e){ continue; }
+      if(ev === 'stage'){
+        setStage(obj.text || '处理中…');
+      }else if(ev === 'delta'){
+        ensureDraft().textContent += (obj.text || '');
+      }else if(ev === 'final'){
+        result = obj;
+      }
+    }
+  }
+  if(!result) throw new Error('服务端未返回结果（连接中断）');
+  return result;
+}
+
+async function doAsk(){
+  const text = document.getElementById('q').value.trim();
+  if(!text) return alert('先输入问题');
+  const out = document.getElementById('out');
+  const btn = document.getElementById('btn');
+  out.innerHTML = '';
+  const pending = document.createElement('div');
+  pending.className='card';
+  pending.innerHTML='<div class="loading"><span class="spinner"></span>正在判断该查数据还是问规则……</div>';
+  out.appendChild(pending);
+  btn.disabled = true;
+  let r;
+  try{
+    // 统一入口（流式）：意图判定在后端 /api/route/stream。
+    // 用 SSE 边收边渲染——首个 stage 事件立刻到，避免干等 10s 白屏；
+    // delta 是模型草稿，final 是校订版，前端以 final 为准重渲染。
+    const resp = await fetch('/api/route/stream', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({text})});
+    if(!resp.ok) throw new Error('HTTP ' + resp.status);
+    r = await consumeRouteStream(resp, pending);
+    if(r && r.error) throw new Error(r.error);
+  }catch(e){
+    pending.remove();
+    btn.disabled = false;
+    out.appendChild(Object.assign(document.createElement('div'),{className:'card err',innerHTML:`<b>请求失败：${e.message}</b><div class="hint">这个页面需要通过服务器地址访问（例如 http://你的IP/），直接双击打开 html 文件不会有后端。若已通过服务器访问，请刷新后重试。</div>`}));
+    return;
+  }
+  pending.remove();
+  btn.disabled = false;
+
+  // 从问题里抽关键词做高亮：去标点、去停用字，取连续实义串（二元组/词）
+  function keywords(q){
+    const stop = new Set('的了是在和与或按吗呢算怎么什么如何是否可以需要这个那个一下请问我们客户订单一般多久谁把被给对从到用做要能会还就都也不没办昨今明天上处理对呢给下中有些这那'.split(''));
+    const clean = q.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g,'').split('').filter(c=>!stop.has(c)).join('');
+    const kws = new Set();
+    for(let i=0;i+2<=clean.length;i++){
+      const w = clean.slice(i,i+2);
+      if(!/^\d+$/.test(w)) kws.add(w);
+    }
+    return [...kws].filter(w=>{
+      for(let o of kws){ if(o!==w && o.length>w.length && o.includes(w)) return false; }
+      return true;
+    });
+  }
+  function highlight(txt, kws){
+    txt = esc(txt);
+    if(!kws || !kws.length) return txt;
+    const sorted = [...kws].sort((a,b)=>b.length-a.length);
+    let out = txt;
+    for(const w of sorted){
+      const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g');
+      out = out.replace(re, `<span class="hl">${w}</span>`);
+    }
+    return out;
+  }
+
+  const kws = keywords(r.question || text);
+  const el = document.createElement('div');
+  el.className='card';
+
+  // 数据查询路由：渲染库存 / 物料 / 订单三类结果
+  if(r.route === 'query'){
+    const kind = r.kind;
+    const d = r.data || {};
+    if(!d.ok){
+      el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag gate">未查到</span><span class="tag ext">query</span></div>
+        <div class="answer">${esc(d.message||'未找到相关数据')}</div>`;
+    } else if(kind==='order'){
+      const lat = d.latest||{};
+      el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">数据查询</span></div>
+        <div class="answer">最近订单 <b>${esc(lat.order_no||'—')}</b>（${esc(lat.customer||'—')}）：${esc(lat.material||'—')} ${esc(lat.qty_kg||'')}kg @ <b>${esc(lat.unit_price||'')} 元/kg</b>（${esc(lat.order_date||'—')}）<br>共 ${esc(d.count||0)} 笔历史订单</div>`;
+    } else if(kind==='material'){
+      if(d.ambiguous){
+        // 只说「裸铜线」匹配到多个规格：如实列全部候选，不替用户挑一个当答案
+        const rows = (d.candidates||[]).map(c=>
+          `<div>· <b>${esc(c.name)}</b>（${esc(c.code)}，${esc(c.spec||'—')}）计价口径：${esc(c.price_mode||'—')}</div>`).join('');
+        el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">数据查询</span></div>
+          <div class="answer">${esc(d.message||'')}：<div style="margin-top:.35rem">${rows}</div></div>`;
+      } else {
+        el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">数据查询</span></div>
+          <div class="answer"><b>${esc(d.name||'')}</b>（编码 ${esc(d.code||'')}，${esc(d.spec||'')}，单位 ${esc(d.unit||'')}）<br>计价口径：${esc(d.price_mode||'—')}</div>`;
+      }
+    } else {
+      el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">数据查询</span></div>
+        <div class="answer"><b>${esc(d.name)}</b>（编码 ${esc(d.code)}，${esc(d.spec)}）<br>结存：<b>${esc(d.qty_text)}</b><br>最近变动：${esc(d.last_moved||'—')}<br>计价口径：${esc(d.price_mode||'—')}</div>`;
+    }
+    out.appendChild(el);
+    return;
+  }
+
+  // 写操作提案路由：显示提案结果（生成操作单 / 闸门拒单列缺口）
+  if(r.route === 'propose'){
+    const p = r.proposal || {};
+    if(p.ok){
+      // 快照预览：审批人要在卡片上直接看清「这条提案到底会改什么」，而不是只看一个单号
+      const b = p.before || {}, a = p.after || {};
+      const ins = (a.orders_insert) || {};
+      const snap = `<div class="snap">
+        <div class="snap-head">执行前后对比（批准后才会生效）</div>
+        <div class="snap-row"><span class="snap-key">发货单</span><span class="snap-before">改前：无 ${esc(ins.order_no||'')} 这行</span></div>
+        <div class="snap-row"><span class="snap-key"></span><span class="snap-after">改后：新增 ${esc(ins.order_no||'—')}　${esc(ins.customer||'')}　${esc((p.payload||{}).material_name||'')} ${esc(ins.qty_kg||'')}kg @ ${esc(ins.unit_price||'')} 元/kg</span></div>
+        <div class="snap-row"><span class="snap-key">库存余额</span><span class="snap-before">改前：${esc(b.inventory_qty_at_propose!=null?b.inventory_qty_at_propose:'—')}kg</span></div>
+        <div class="snap-row"><span class="snap-key"></span><span class="snap-after">改后：${esc((a.inventory_update&&a.inventory_update.qty_after!=null)?a.inventory_update.qty_after:'—')}kg（发货出库 ${esc(ins.qty_kg||'')}kg）</span></div>
+      </div>`;
+      el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">写操作提案</span></div>
+        <div class="answer"><b>已生成待审批操作单</b><br>${esc(p.summary||'')}<br>操作单号 <b>${esc(p.op_id)}</b>（状态 pending）</div>
+        ${snap}
+        <div class="hint">AI 只能提案，无法自己批准。请到下方「待审批操作单」面板点「批准并执行」，或「驳回」。批准后才会真正落库，出问题可回滚。</div>`;
+      el.innerHTML += `<div class="answer" style="margin-top:6px">操作单已刷新到下方列表，请滚动查看。</div>`;
+    } else {
+      const missing = (p.missing||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+      el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag gate">提案被拒</span></div>
+        <div class="answer">${esc(p.message||'提案未通过闸门')}</div>
+        ${missing?`<div class="hint">缺以下关键信息：<ul style="margin:4px 0 0 18px;padding:0">${missing}</ul></div>`:''}`;
+    }
+    out.appendChild(el);
+    loadOps();   // 提案后刷新操作单列表
+    return;
+  }
+
+  // 规则问答 / 兜底路由：复用原问答渲染，兜底时追加推荐问法
+  const tag = {llm:'生成式', cache:'生成式·缓存', extractive:'抽取式', gate:'已拒答', meta:'系统说明'}[r.source]||r.source;
+  const cls = r.source==='llm'||r.source==='cache'?'llm':r.source==='gate'?'gate':r.source==='meta'?'meta':'ext';
+  const routeTag = r.route==='fallback' ? '<span class="tag meta">fallback</span>' : '';
+  let refsHtml = '';
+  if(r.refs && r.refs.length){
+    refsHtml = '<div class="ref">召回条款（点击原文即命中位置）：';
+    refsHtml += r.refs.map(x=>`
+      <div class="ref-item">
+        <div class="ref-head"><span class="ref-no">${esc(x.no)}</span><span class="ref-title">${esc(x.title)}</span><span class="ref-score">${esc(x.score)} 分</span></div>
+        <div class="ref-text">${highlight(x.text||'', kws)}</div>
+      </div>`).join('');
+    refsHtml += '</div>';
+  }
+  let suggHtml = '';
+  if(r.suggestions && r.suggestions.length){
+    suggHtml = '<div class="sugg">你可以这样问：' +
+      r.suggestions.map(s=>`<button class="chip sugg-chip" onclick="ask('${esc(s)}')">${esc(s)}</button>`).join('') +
+      '</div>';
+  }
+  el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ${cls}">${tag}</span>${routeTag}</div>
+    <div class="answer">${highlight(r.answer, kws)}</div>
+    ${r.hint?`<div class="hint">${esc(r.hint)}</div>`:''}
+    ${suggHtml}
+    ${refsHtml}`;
+  out.appendChild(el);
+}
+
+// ---------------- 待审批操作单（人工审批入口，token 一次性） ----------------
+let opsToken = '';
+const OPS_STATUS_TAG = {pending:['pend','待审批'],approved:['ok','已批准'],executed:['ext','已执行'],
+                        rejected:['gate','已驳回'],expired:['gate','已过期'],rolled_back:['gate','已回滚']};
+
+async function loadOps(){
+  const box = document.getElementById('ops-list');
+  try{
+    const r = await (await fetchWithTimeout('/api/ops')).json();
+    opsToken = r.token || '';
+    if(!r.ops.length){ box.innerHTML = '<div class="ops-empty">暂无操作单。AI 通过 MCP 的 propose_write 提案后会出现在这里。</div>'; return; }
+    box.innerHTML = r.ops.map(o=>{
+      const p = o.payload, [cls,tag] = OPS_STATUS_TAG[o.status]||['gate',o.status];
+      const line = `物料 <b>${esc(p.material_name||'')}</b>（${esc(p.material_code||'')}）`
+        + `　数量 <b>${esc(p.qty_kg)}kg</b>　单价 <b>${esc(p.unit_price)} 元/kg</b>　合计 <b>${esc(p.amount)} 元</b>`
+        + `　客户 <b>${esc(p.customer||'')}</b>`;
+      const basis = o.basis ? `<div class="ops-basis">依据：${esc(o.basis)}</div>` : '';
+      const ins = (o.after && o.after.orders_insert) || null;
+      const beforeQty = (o.before && o.before.inventory_qty_at_propose != null)
+        ? o.before.inventory_qty_at_propose : '—';
+      const afterQty = (o.after && o.after.inventory_update && o.after.inventory_update.qty_after != null)
+        ? o.after.inventory_update.qty_after : '—';
+      const snap = ins
+        ? `<div class="ops-basis">快照：新增发货单 ${esc(ins.order_no)}（${esc(ins.order_date)}）；库存 ${esc(beforeQty)}kg → ${esc(afterQty)}kg（出库 ${esc(ins.qty_kg)}kg）</div>`
+        : '';
+      const note = o.note ? `<div class="ops-basis">备注：${esc(o.note)}</div>` : '';
+      const acts = o.status==='pending'
+        ? `<button class="chip op-approve" onclick="opAction('approve','${o.op_id}')">批准并执行</button>`
+          + `<button class="chip op-reject" onclick="opAction('reject','${o.op_id}')">驳回</button>`
+        : (o.status==='executed'
+          ? `<button class="chip op-reject" onclick="opAction('rollback','${o.op_id}')">回滚</button>` : '');
+      return `<div class="ops-item"><div class="ops-head"><span class="ops-no">${esc(o.op_id)}</span>`
+        + `<span class="tag ${cls}">${tag}</span><span class="ops-time">${esc(o.created_at)}</span></div>`
+        + `<div class="ops-line">${line}</div>${basis}${snap}${note}<div class="ops-acts">${acts}</div></div>`;
+    }).join('');
+  }catch(e){ box.innerHTML = `<div class="ops-empty">操作单加载失败：${esc(e.message)}（需先跑 python seed_biz_data.py）</div>`; }
+}
+
+async function opAction(action, opId){
+  if(action==='reject' && !confirm('确认驳回该操作单？')) return;
+  if(action==='rollback' && !confirm('确认回滚？将删除该单生成的订单并恢复到执行前状态。')) return;
+  try{
+    const resp = await fetchWithTimeout('/api/ops/'+action, {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({op_id:opId, token:opsToken})});
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || r.message || 'HTTP '+resp.status);
+    if(action==='approve' && r.execute && !r.execute.ok) throw new Error(r.execute.message);
+    const msg = action==='approve' ? '已批准并执行' : (action==='reject' ? '已驳回' : '已回滚');
+    alert(msg + (r.execute&&r.execute.message ? '：'+r.execute.message : ''));
+  }catch(e){ alert('操作失败：'+e.message); }
+  loadOps();
+}
+loadOps();
+</script>
+</body>
+</html>
