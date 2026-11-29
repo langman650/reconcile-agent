@@ -279,6 +279,32 @@
   .rec-report-item a{color:#8fb4ff;text-decoration:none}
   .rec-report-item a:hover{text-decoration:underline}
 
+  /* 调账提案 + 规则治理 */
+  .adj-prop{background:rgba(0,0,0,.18);border-radius:10px;padding:.7rem .9rem;margin-bottom:.5rem}
+  .adj-prop-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;font-size:.82rem}
+  .adj-prop-head b{color:#a8c4ff}
+  .adj-status{font-size:.72rem;padding:.15rem .5rem;border-radius:20px;font-weight:600}
+  .adj-st-pending{background:rgba(255,193,7,.15);color:#ffc107}
+  .adj-st-approved{background:rgba(59,130,246,.18);color:#6aa6ff}
+  .adj-st-executed{background:rgba(34,197,94,.15);color:#4ade80}
+  .adj-st-rolled_back{background:rgba(148,163,184,.15);color:#94a3b8}
+  .adj-summary{font-size:.78rem;color:#a9b4cb;margin:.4rem 0}
+  .adj-summary span{margin-right:.8rem}
+  .adj-item{font-size:.78rem;color:#c4cde0;padding:.3rem 0;border-top:1px dashed rgba(255,255,255,.07);
+    display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline}
+  .adj-item .b{font-weight:600}
+  .adj-basis{font-size:.7rem;padding:.1rem .45rem;border-radius:5px;font-weight:600}
+  .adj-basis-channel{background:rgba(34,197,94,.15);color:#4ade80}
+  .adj-basis-hold{background:rgba(255,193,7,.15);color:#ffc107}
+  .adj-basis-auto_settle{background:rgba(59,130,246,.15);color:#6aa6ff}
+  .adj-basis-store{background:rgba(168,85,247,.15);color:#c084fc}
+  .adj-reason{color:#8b95ad;font-size:.76rem}
+  .adj-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
+  .rule-table{width:100%;border-collapse:collapse;font-size:.76rem;margin-top:.5rem}
+  .rule-table th,.rule-table td{border:1px solid rgba(255,255,255,.1);padding:.35rem .5rem;text-align:left}
+  .rule-table th{color:#a8c4ff;font-weight:600;background:rgba(0,0,0,.18)}
+  .rule-table td{color:#c4cde0}
+
   @media (max-width:560px){
     .wrap{padding:1.4rem .8rem 4rem}
     .row{gap:.6rem}
@@ -363,6 +389,17 @@
     </div>
 
     <div id="rec-result" class="rec-result"></div>
+
+    <div class="rec-sec">
+      <div class="rec-label">调账提案（生成差异单后：人工审核 → 提案 → 确认执行，系统不替人做主）</div>
+      <div class="rec-actions">
+        <button class="chip" onclick="loadAdjProps()">↻ 刷新提案</button>
+        <button class="chip" onclick="loadAdjRules()">规则表 / 默认基准</button>
+      </div>
+      <div id="adj-props" class="rec-reports"></div>
+      <div id="adj-rules"></div>
+    </div>
+
     <div class="rec-sec">
       <div class="rec-label">历史差异表</div>
       <div id="rec-reports" class="rec-reports"></div>
@@ -894,8 +931,77 @@ async function loadRecReports(){
   }catch(e){ box.innerHTML = '<div class="rec-report-item">加载失败</div>'; }
 }
 
+// ---------------- 调账提案 + 规则治理 ----------------
+const BASIS_LABEL = {channel:'以渠道为准', store:'以门店为准', hold:'挂起核实', auto_settle:'自动核销'};
+const ADJ_STATUS = {pending:'待确认', approved:'已确认待执行', executed:'已执行', rolled_back:'已回滚', rejected:'已驳回'};
+
+function adjStatusClass(s){ return 'adj-st-'+s; }
+
+async function loadAdjProps(){
+  const box = document.getElementById('adj-props');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/adjust/proposals');
+    const r = await resp.json();
+    const props = r.proposals || [];
+    if(!props.length){ box.innerHTML = '<div class="rec-report-item">暂无调账提案（先生成/导入差异单）</div>'; return; }
+    box.innerHTML = props.slice(0, 8).map(p=>{
+      const items = (p.items||[]).map(it=>`<div class="adj-item">
+        <span class="b">${esc(it.pay_id)}</span>
+        <span class="adj-basis adj-basis-${it.basis}">${BASIS_LABEL[it.basis]||it.basis}</span>
+        <span>${esc(it.diff_type)}</span>
+        <span class="adj-reason">${esc(it.reason)}</span>
+      </div>`).join('');
+      const sum = (p.summary||[]).map(s=>`<span>${esc(s.label)} ${s.count} 笔</span>`).join('') ||
+        `<span>共 ${items.length} 笔</span>`;
+      let actions = '';
+      if(p.status==='pending') actions = `<button class="chip" onclick="adjApprove('${p.prop_id}')">✓ 确认</button>`;
+      if(p.status==='approved') actions = `<button class="chip" onclick="adjExecute('${p.prop_id}')">▶ 执行改账</button>`;
+      if(p.status==='executed') actions = `<button class="chip" onclick="adjRollback('${p.prop_id}')">↺ 回滚</button>`;
+      return `<div class="adj-prop">
+        <div class="adj-prop-head"><b>${esc(p.prop_id)}</b>
+          <span class="adj-status ${adjStatusClass(p.status)}">${ADJ_STATUS[p.status]||p.status}</span>
+          <span>批次 ${esc(p.batch)}</span></div>
+        <div class="adj-summary">${sum}</div>
+        ${items}
+        <div class="adj-actions">${actions}</div>
+      </div>`;
+    }).join('');
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">加载失败：'+esc(e.message)+'</div>'; }
+}
+
+async function adjAction(path, body){
+  try{
+    const resp = await fetchWithTimeout(path, {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true), body: JSON.stringify(body)});
+    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '操作失败');
+    recResultBox('✅ ' + esc(r.message || '完成'));
+    loadAdjProps();
+  }catch(e){ recErr(e.message); }
+}
+function adjApprove(pid){ adjAction('/api/reconcile/adjust/approve', {prop_id:pid, actor:'human'}); }
+function adjExecute(pid){ adjAction('/api/reconcile/adjust/execute', {prop_id:pid}); }
+function adjRollback(pid){ adjAction('/api/reconcile/adjust/rollback', {prop_id:pid, actor:'human'}); }
+
+async function loadAdjRules(){
+  const box = document.getElementById('adj-rules');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/adjust/rules');
+    const r = await resp.json();
+    const rules = r.rules || [];
+    const defBasis = r.default_basis || 'hold';
+    const rows = rules.map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.diff_type)}</td>
+      <td>${esc((x.cond&&Object.keys(x.cond).length)?JSON.stringify(x.cond):'—')}</td>
+      <td><span class="adj-basis adj-basis-${x.basis}">${BASIS_LABEL[x.basis]||x.basis}</span></td>
+      <td>${esc(x.action)}</td><td>${esc(x.reason)}</td></tr>`).join('');
+    box.innerHTML = `<div class="rec-label" style="margin-top:.6rem">差异规则表（默认基准：<b>${BASIS_LABEL[defBasis]||defBasis}</b>，单边账/状态不符/原因不明一律挂起）</div>
+      <table class="rule-table"><tr><th>规则</th><th>差异类型</th><th>判定条件</th><th>建议基准</th><th>动作</th><th>理由模板</th></tr>${rows}</table>`;
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">规则表加载失败：'+esc(e.message)+'</div>'; }
+}
+
 loadRecDs();
 loadRecReports();
+loadAdjProps();
 </script>
 </body>
 </html>

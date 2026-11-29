@@ -13,7 +13,7 @@
 | 1 | **问规则** | 网页 / `/api/route` / MCP `ask_rules` | 63 条门店营销业务规则 → 答案 + 条款原文，答不了拒答 |
 | 2 | **查数据** | 网页 / `/api/route` / MCP `query_data` | 查库存结存、物料计价口径、历史订单单价（只读） |
 | 3 | **写操作（下单）** | 网页 / `/api/route` / MCP `propose_write` | 从「帮 C001 下 200kg 单」抽出参数 → 过闸门生成待审批操作单 → **人批准才原子落库，可回滚** |
-| 4 | **对账** | `reconcile_job.py` / MCP `reconcile` | 渠道 vs 平台账单逐笔比对，差异自动附规则解释，报告给人审批 |
+| 4 | **对账** | `reconcile_job.py` / `reconcile_daily.py` / `reconcile_adjust.py` / MCP `reconcile` | 渠道 vs 平台订单对账（差异附规则解释）+ 收款差异对账（生成/导入/抓库）+ 调账提案闭环（差异→提案→人审批→执行改账→回滚） |
 
 这四个能力通过一个**意图分诊员**（`router.py`）串起来：一句话进来，先判定「该查数据、问规则还是下单」，再分发到对应模块。查和问是**只读**，下单是**写入**——写入单独设计了一套「AI 只能提案、人审批、系统原子执行、出事可回滚」的护栏（`ops_store.py`），这是整个系统里最重的一道安全边界。
 
@@ -299,9 +299,9 @@ MCP 里也暴露成 `reconcile` 工具，任意 Agent 平台/流程都能直接�
 
 | 功能 | 入口 | 说明 |
 |---|---|---|
-| **1. 每日自动对账** | 命令行 + 网页「生成」 | 每天自动生成 1000 条渠道收款 + 1000 条门店记账，注入约 20 条差异，核对出差异表。定时调度用 `deploy/daily_reconcile.sh`（挂 cron 每天定点跑） |
-| **2. 手工导入对账** | 网页「导入」 | 上传渠道收款 + 门店记账两份 CSV，导入后自动对账。提供**数据模板**（列标题固定），不符合模板明确报错「缺哪些列 / 多哪些列」 |
-| **3. 抓数据库对账** | 网页「数据源配置」 | 配置数据源（SQLite / MySQL + 连接 + 表名），系统自动去数据库抓渠道/门店两张表数据并对账 |
+| **1. 每日自动对账** | 命令行 + 网页「生成」 | 每天自动生成 1000 条渠道收款 + 1000 条门店记账，按类型注入 20 条差异，核对出差异表。定时调度用 `deploy/daily_reconcile.sh`（挂 cron 每天定点跑） |
+| **2. 手工导入对账** | 网页「导入」 | 上传渠道收款 + 门店记账两份 CSV，导入后自动对账。提供**数据模板**下载，列标题 + 行级数据双校验，非法数据定位到行号拒绝 |
+| **3. 抓数据库对账** | 网页「数据源配置」 | 配置数据源（SQLite / MySQL + 连接 + 表名），系统自动去数据库抓渠道/门店两张表数据并对账（表名白名单防注入 + 只读连接） |
 
 ```bash
 python reconcile_daily.py                         # 功能1：生成今天数据 + 对账 + 出差异表
@@ -309,13 +309,55 @@ python reconcile_daily.py --channel 渠道.csv --store 门店.csv   # 功能2：
 python reconcile_daily.py --from-db sqlite --db-url biz.db --channel-table ch --store-table st  # 功能3：抓库
 ```
 
-统一列模板：`pay_id, channel, store, amount, pay_time, status`（支付流水号 / 收款渠道 / 门店 / 金额 / 支付时间 / 状态）。差异四类：**渠道有门店无**、**门店有渠道无**、**金额不一致**、**状态不一致**。
+统一列模板：`pay_id, channel, store, amount, pay_time, status`（支付流水号 / 收款渠道 / 门店 / 金额 / 支付时间 / 状态）。差异六类：**渠道有门店无**、**门店有渠道无**、**金额不一致**、**金额不明**、**状态不一致**、**支付时间跨天**。
 
 设计要点：
-- **模板校验是硬门槛**：导入 CSV 时列标题不对直接报错（缺列/错列名/重复列都点出来），不静默放行——脏数据进对账比拒收更糟。
-- **数据源配置落盘但不泄密**：`data_sources.json` 存配置，MySQL 密码在列表回显时打码；写/删配置、跑对账都要运维口令（复用 `X-Ops-Token`），读配置可匿名。
+- **模板 + 行级双重校验是硬门槛**：列标题不对直接报错（缺列/错列名/重复列都点出来）；每一行的金额必须是非负数字、支付时间格式合法、状态在白名单内、pay_id 非空，非法数据定位到行号、整份拒绝——脏数据进对账比拒收更糟。
+- **差异单保留策略**：每次一个文件，按日期命名，默认保留 **7 天**，可配 `RECONCILE_KEEP_DAYS`（1~30，超过 30 按 30 截断），生成新报告时自动清理过期文件。
+- **数据源安全**：表名/列名走白名单正则校验（防 SQL 注入，表名无法参数化只能用白名单）；SQLite 用只读模式打开、MySQL 会话设 `READ ONLY`，只读不写；`data_sources.json` 里 MySQL 密码用 Fernet 加密存储（密钥 `DS_SECRET_KEY`，未配则含密码的 MySQL 配置 fail-closed 拒存），回显时仍打码。
 - **差异表下载有路径护栏**：`/api/reconcile/download` 只允许 `reports/` 目录内的文件，防目录穿越。
 - **生成数据按日期播种**：同一天重复生成结果一致，差异可复现、可追溯。
+
+### 调账提案闭环（reconcile_adjust.py）——差异之后怎么办
+
+发现差异不是终点。差异表出来后，系统**不替人做主**，而是走一条「人审人批、系统执行、全程留痕」的闭环：
+
+```
+差异表 ──► 人工审核 ──► 调账提案 ──► 人工确认 ──► 执行改账(记日志) ──► 可回滚
+              │            │            │
+              │   每条差异列：差异类型 + 建议处理方向 + 理由
+              │   方向由「差异规则表」判定，不硬编码「以谁为准」
+              └─ 安全默认：单边账(门店有渠道无)/状态不符/原因不明 一律挂起
+```
+
+- **收款账单落点**：独立的 SQLite 库 `reconcile_ledger.db`（`channel_pay` / `store_pay` 两张表 + 审计表），与订单样例库 `biz_data.db` 隔离。账单按「批次」存（batch = 对账日期）。
+- **执行只改「该改的一方」**：以渠道为准时，补记门店账 / 把门店金额改成渠道金额；挂起的不动。执行单事务 + 记 `adjust_log`，用改前快照可一键回滚。
+- **提案状态机**：`pending → approved → executed → rolled_back`（对齐写操作护栏 `ops_store.py` 的思路）。
+
+**差异规则表（10 条）**——每条带判定条件、建议基准（渠道/门店/挂起/自动核销）、默认动作、理由模板：
+
+| 规则 | 差异 | 判定条件 | 建议基准 | 动作 |
+|---|---|---|---|---|
+| A01 | 金额不一致 | 门店多记且差额是典型手续费（0.5~3 元） | 以渠道为准 | 改门店金额 |
+| A02 | 金额不一致 | 差额 ≤ 0.05 元（分钱容差） | 自动核销 | 不调账 |
+| A03 | 金额不一致 | 其余 | 挂起核实 | 人工核实 |
+| A04 | 金额不明 | 金额无法判读 | 挂起核实 | 人工核实 |
+| A05 | 渠道有门店无 | 金额 > 2000（大额） | 挂起核实 | 人工确认 |
+| A06 | 渠道有门店无 | 其余 | 以渠道为准 | 补记门店账 |
+| A07 | 门店有渠道无 | — | 挂起核实 | 人工核实 |
+| A08 | 状态不一致 | — | 挂起核实 | 人工核实 |
+| A09 | 支付时间跨天 | — | 挂起核实 | 人工核实 |
+| A10 | 兜底 | 未命中以上规则 | 挂起核实 | 人工核实 |
+
+关键设计：**不硬编码「以谁为准」**。单边账（门店有渠道无）、状态不符、原因不明一律挂起——安全默认宁可让人多看一眼。用户可配「默认以谁为准」（`/api/reconcile/adjust/basis`，channel/store/hold，默认 hold），仅作规则未命中时的兜底。
+
+**演示数据注入（20 条差异按类型分布）**：手续费 6 / 金额不明 3 / 单边账 7（渠道有门店无 4 + 门店有渠道无 3）/ 跨天 2 / 状态 2，让演示能稳定展示三条审批分流——**以渠道为准**（手续费 + 渠道有门店无，10 笔）、**挂起核实**（金额不明 + 门店有渠道无 + 跨天 + 状态，10 笔）；**自动放行**由规则 A02 覆盖（真实导入出现分钱容差时自动核销）。
+
+**规则治理（防「有人把规则改成永远以门店为准」）**：
+- 改规则需**另一人审批**：提案人不能自己批准（`propose_rule_change` → `approve_rule_change`，同人直接拒绝）。
+- **留痕不可删**：`rule_changes` 表只增不改，变更记录永久可查。
+- **不追溯已生成提案**：已生成的调账提案用生成时的规则快照，改规则不影响旧提案。
+- **可一键回滚**：已生效的规则变更可回滚（记录在案，不物理删除）。
 
 ## 踩过的坑
 
@@ -498,6 +540,14 @@ python reconcile_job.py 渠道.csv 平台.csv --outdir r/     # 指定账单与�
 python reconcile_job.py --no-rules                       # 只比对不附解释，0.6 秒
 # 退出码：0=全平  1=有差异（挂调度器告警用）  2=运行出错
 
+# 收款差异对账：自动生成 / 导入 CSV / 抓数据库（见「收款差异对账」专节）
+python reconcile_daily.py                                # 功能1：生成今天数据 + 对账
+python reconcile_daily.py --channel 渠道.csv --store 门店.csv   # 功能2：导入两份 CSV
+python reconcile_daily.py --from-db sqlite --db-url biz.db --channel-table ch --store-table st  # 功能3：抓库
+
+# 调账提案闭环（差异之后怎么办）：注入演示数据 → 对账 → 提案 → 审批 → 执行 → 回滚
+python reconcile_adjust.py                               # 端到端自测，跑完整闭环
+
 # 问题 rewrite 层评估：拿 uncovered.log 真实拒答问法当评估集
 python eval_rewrite.py               # 裸检索 vs 完整rewrite 逐题对照，改坏/误放行即 FAIL
 
@@ -534,7 +584,7 @@ python ask.py --check
 python ask.py
 ```
 
-环境变量：`SCORE_THRESHOLD`（默认 3.0）、`COVERAGE_THRESHOLD`（默认 0.7）、`OLLAMA_URL`、`OLLAMA_MODEL`（默认 qwen2.5:3b）、`EMBED_MODEL`（默认 bge-m3）、`USE_VECTOR_RERANK`（默认 1）、`VECTOR_THRESHOLD`（默认 0.70）、`USE_JIEBA`（默认 0，见坑 7，**不建议开**）、`OPS_TOKEN`（写操作口令，**不配则审批接口全部 503**）。
+环境变量：`SCORE_THRESHOLD`（默认 3.0）、`COVERAGE_THRESHOLD`（默认 0.7）、`OLLAMA_URL`、`OLLAMA_MODEL`（默认 qwen2.5:3b）、`EMBED_MODEL`（默认 bge-m3）、`USE_VECTOR_RERANK`（默认 1）、`VECTOR_THRESHOLD`（默认 0.70）、`USE_JIEBA`（默认 0，见坑 7，**不建议开**）、`OPS_TOKEN`（写操作口令，**不配则审批接口全部 503**）、`RECONCILE_KEEP_DAYS`（收款差异表保留天数，默认 7，上限 30）、`DS_SECRET_KEY`（数据源密码加密密钥，Fernet，见「数据源安全」）。
 
 ### 写操作鉴权（OPS_TOKEN）
 
@@ -558,6 +608,23 @@ OPS_TOKEN=<上面生成的值> python -m uvicorn webapp:app --port 8000
 curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 ```
 
+### 数据源安全（DS_SECRET_KEY）
+
+数据源配置里的 MySQL 密码用 Fernet 对称加密存储（`secret_store.py`），密钥走环境变量 `DS_SECRET_KEY`：
+
+```bash
+# 生成 Fernet 密钥（需 cryptography：pip install cryptography）
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+# 本地起服务
+DS_SECRET_KEY=<上面生成的值> OPS_TOKEN=<值> python -m uvicorn webapp:app --port 8000
+```
+
+安全设计（fail closed）：
+- **未配置 `DS_SECRET_KEY` 时**，含密码的 MySQL 数据源配置**拒绝保存**（返回 503），SQLite（无密码）不受影响。
+- 密码加密落盘后，列表回显仍打码（`****`），双层防护。
+- 抓库时 SQLite 用只读模式打开、MySQL 会话设 `READ ONLY`；表名/列名走白名单正则，杜绝 SQL 注入。
+
 ## 文件
 
 | 文件 | 说明 |
@@ -570,7 +637,9 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 | `rules.md` | 63 条门店营销实际业务规则（计价/优惠/券/积分/退款/售后/对账等），R01-R63；旧 59 条 op/co 库已并入并归档为 `rules-opco.md.bak` |
 | `faq.md` | 高频口语问法 → 规则号映射表（线上 uncovered.log 挖出，FAQ 短路用） |
 | `reconcile_job.py` | 定时对账 + 差异报告（纯标准库，CSV 进 MD 报告出）；每条差异调 `ask(offline=True)` 附条款解释，问法用 verify 验收过的原句防概念闸门误拦 |
-| `reconcile_daily.py` | 收款差异对账核心（功能 1/2/3 共用）：自动生成 1000+1000 条收款数据并对账 / 导入 CSV 对账（模板校验）/ 抓 SQLite·MySQL 对账，输出【收款差异表】MD+CSV 双格式 |
+| `reconcile_daily.py` | 收款差异对账核心（功能 1/2/3 共用）：自动生成 1000+1000 条收款数据并对账 / 导入 CSV 对账（模板 + 行级校验）/ 抓 SQLite·MySQL 对账（白名单防注入 + 只读），输出【收款差异表】MD+CSV 双格式，报告按保留天数自动清理 |
+| `reconcile_adjust.py` | 收款差异对账的「后半场」：差异规则表（10 条）+ 调账提案闭环（审核→提案→确认→执行改账→回滚，全程留痕）+ 规则治理（改规则需另一人审批、留痕不可删、可回滚）+ 默认基准配置；收款账单落独立 `reconcile_ledger.db` |
+| `secret_store.py` | 配置敏感字段加密存储（Fernet，密钥 `DS_SECRET_KEY`）；未配密钥则含密码的 MySQL 配置 fail-closed 拒存 |
 | `deploy/daily_reconcile.sh` | 每日对账 cron 包装脚本：绝对路径 + 独立 venv，退出码 0=全平 1=有差异（可挂告警）2=出错 |
 | `eval_rewrite.py` | rewrite 层评估：uncovered.log 真实问法为评估集，裸检索 vs rewrite 对照，改坏/超纲误放行一票否决 |
 | `mcp_server.py` | MCP server（stdio JSON-RPC 2.0，零依赖手写）：工具 `ask_rules`（问规则）+ `query_data`（查库存/物料/订单，只读）+ `propose_write`（下单提案，无审批工具）+ `reconcile`（对账出差异清单）；stdout 只走协议，业务打印全部重定向 stderr |
@@ -589,7 +658,7 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 
 ## 已知限制
 
-- **只答 top1**：抽取式返回最相关的一条**完整**条款（不是多条汇总）；生成式虽然喂 top3，但小模型容易只抓一条，跨条款推理（如「部分退货 + 积分抵扣」同时涉及 R04/R07）不可靠。
+- **只答 top1**：抽取式返回最相关的一条**完整**条款（不是多条汇总）；生成式虽然喂 top3，但小模型容易只抓一条，跨条款推理（如「部分退货 + 积分抵扣」同时涉及 R04/R07）不可靠 —— 见 [Issue #4](https://github.com/langman650/reconcile-agent/issues/4)。
 - **词法检索的边界**：问法和条款用词差太远（同义不同词）时会漏召。已用两层补救：① FAQ 表钉定高频口语问法；② 向量召回第二路径（bge-m3，相似度 ≥ 0.70 才改判可答）。仍未覆盖的口语问法会拒答——这时候拒答是**正确**行为，不是 bug，把它记进 uncovered.log 后续补 FAQ 或规则。
 - **规则是演示用**：`rules.md` 为自写脱敏版本，接入真实制度需重跑 `verify.py` 重新标定阈值。
 - **无多轮**：一问一答，不带上下文。「那已发货的呢？」这种追问会被当成独立问题。
@@ -599,6 +668,7 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 - **写操作要运维口令**：`/api/ops`（列表 + 发一次性审批 token）、`/api/ops/approve`、`/api/ops/reject`、`/api/ops/rollback` 全部要求请求头 `X-Ops-Token`，值取自服务端环境变量 `OPS_TOKEN`。**未配置 `OPS_TOKEN` 时这几个接口一律 503**（fail closed，宁可用不了也不裸奔）。之前的形式是「拉列表就发 token」，等于任何能访问页面的人都能批准/回滚，现在补上了这道关。口令在浏览器里只存标签页 sessionStorage，不进 cookie、不进 URL。`/api/ask`、`/api/route`、`/api/feedback` 仍是公开只读问答；提案入口 `POST /api/ops` 也公开——它只产提案、不写账，真正落账必须过上面的口令。
 - **反馈是纯旁路**：只写日志，不触发任何自动动作。`feedback.log` 里的「答案错了」不会自动去改规则，仍需人工对照条款处理。
 - **反馈样本不区分提问人**：`feedback.log` 没有记录来源 IP 或会话，多人使用时无法区分是谁提的。
+- **调账规则表是演示口径**：`reconcile_adjust.py` 里 10 条差异规则（手续费/容差/单边账/状态/跨天）的判定条件和基准是自定的演示口径，接真实业务需按实际制度重标定 —— 见 [Issue #6](https://github.com/langman650/reconcile-agent/issues/6)；抓 MySQL 需 `pip install pymysql`，加密存密码需 `pip install cryptography`（两者都是可选依赖，不用对应功能可不装），上线依赖清单见 [Issue #7](https://github.com/langman650/reconcile-agent/issues/7)。
 
 ## 下一步
 
@@ -611,7 +681,9 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 - ~~写操作接口加鉴权~~ —— 已完成，`/api/ops*` 全部要求 `X-Ops-Token`（未配置 fail-closed 503）；
 - ~~定时对账 + 差异附规则解释~~ —— 已完成，见 `reconcile_job.py`；
 - ~~MCP server（问答/对账/查数据/提案四工具）~~ —— 已完成，见 `mcp_server.py`；
-- **读 feedback.log 修规则**（当前唯一在推进的迭代动作）：把「答案错了」的样本逐条对照条款，改准或加条款；
-- 多轮对话（"那已发货的呢？"目前会被当成独立问题重新检索）；
-- 业务数据接真实 ERP（当前 `biz_data.db` 是脱敏样例库，写操作/查数据都基于它跑通，接真库只需替换数据源）；
+- ~~收款差异对账（生成/导入/抓库三功能 + 差异单保留策略 + 行级校验 + 数据源安全）~~ —— 已完成，见 `reconcile_daily.py`、`secret_store.py`；
+- ~~调账提案闭环（差异→提案→人审批→执行改账→回滚 + 10 条差异规则表 + 规则治理 + 演示数据注入）~~ —— 已完成，见 `reconcile_adjust.py`；
+- **读 feedback.log 修规则**（当前唯一在推进的迭代动作）：把「答案错了」的样本逐条对照条款，改准或加条款 —— 见 [Issue #3](https://github.com/langman650/reconcile-agent/issues/3)；
+- 多轮对话（"那已发货的呢？"目前会被当成独立问题重新检索）—— 见 [Issue #1](https://github.com/langman650/reconcile-agent/issues/1)；
+- 业务数据接真实 ERP（当前 `biz_data.db` 是脱敏样例库，写操作/查数据都基于它跑通，接真库只需替换数据源）—— 见 [Issue #2](https://github.com/langman650/reconcile-agent/issues/2)；
 - 录 3 分钟屏。

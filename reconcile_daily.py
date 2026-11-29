@@ -33,7 +33,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import random
+import re
 import sqlite3
 import sys
 from datetime import datetime, timedelta
@@ -43,6 +45,21 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 OUTDIR = BASE / "reports"
 
+# 差异单保留天数：默认 7 天，可用环境变量 RECONCILE_KEEP_DAYS 覆盖，上限 30 天。
+KEEP_DAYS_MIN = 1
+KEEP_DAYS_MAX = 30
+KEEP_DAYS_DEFAULT = 7
+
+
+def keep_days() -> int:
+    """读保留天数配置：环境变量 RECONCILE_KEEP_DAYS，夹在 1~30 之间。"""
+    raw = os.getenv("RECONCILE_KEEP_DAYS", str(KEEP_DAYS_DEFAULT))
+    try:
+        v = int(raw)
+    except ValueError:
+        return KEEP_DAYS_DEFAULT
+    return max(KEEP_DAYS_MIN, min(KEEP_DAYS_MAX, v))
+
 # 统一列标题（模板）。顺序即 CSV 列顺序。
 COLUMNS = ["pay_id", "channel", "store", "amount", "pay_time", "status"]
 
@@ -51,10 +68,20 @@ CHANNELS = ["微信", "支付宝", "银联", "现金"]
 STORES = ["001", "002", "003", "004", "005"]
 STATUSES = ["已支付", "已退款", "待确认"]
 
-# 差异注入比例：让生成的 1000+1000 里稳定出 20 条左右差异
-DIFF_RATE_SINGLE = 0.01   # 单边账：渠道有门店无 / 门店有渠道无，各 1%
-DIFF_RATE_AMOUNT = 0.005  # 金额不一致 0.5%
-DIFF_RATE_STATUS = 0.005  # 状态不一致 0.5%
+# ---------------------------------------------------------------- 演示数据注入（5B：20 条差异按类型分布）
+# 目标分布：手续费 6 / 金额不明 3 / 单边账 7 / 跨天 2 / 状态 2 = 20 条。
+# 分布按「差异类型」控制，不再是按比例随机——这样演示能稳定复现三类审批分流：
+#   以渠道为准（手续费 6 + 渠道有门店无 4）、挂起核实（金额不明 3 + 门店有渠道无 3 + 跨天 2 + 状态 2）。
+# 分钱级容差差异（自动核销）由规则表 A02 覆盖，真实导入出现时自动放行。
+DIFF_PLAN = {
+    "fee": 6,            # 手续费：门店多记，差额落在典型手续费值（渠道为准）
+    "amount_unknown": 3,  # 金额不明：金额字段非法（挂起）
+    "single": 7,         # 单边账：渠道有门店无 4 + 门店有渠道无 3
+    "cross_day": 2,      # 跨天：支付时间不在同一天（挂起）
+    "status": 2,         # 状态不符（挂起）
+}
+FEE_VALUES = [Decimal("0.50"), Decimal("1.00"), Decimal("1.50"),
+              Decimal("2.00"), Decimal("2.50"), Decimal("3.00")]
 
 
 class TemplateError(ValueError):
@@ -96,45 +123,66 @@ def gen_channel_data(day: str, n: int = 1000) -> list[dict]:
 
 
 def gen_store_data(day: str, channel_rows: list[dict], n: int = 1000) -> list[dict]:
-    """生成门店财务记账数据：绝大多数与渠道一致，注入约 20 条差异。
+    """生成门店财务记账数据：绝大多数与渠道一致，按 DIFF_PLAN 注入 20 条差异（5B）。
 
-    以渠道数据为基准复制，再按比例注入三类差异：
-      - 单边账：渠道有门店无（删门店侧）/ 门店有渠道无（多记一条）
-      - 金额不一致：门店侧金额改一点点
-      - 状态不一致：门店侧状态改掉
-    这样两份数据的 pay_id 集合大致对齐，差异可解释、可复现。
+    差异按「类型」精确注入（不是按比例随机），这样演示能稳定复现：
+      手续费 6：门店金额 = 渠道金额 + 典型手续费值（渠道为准）
+      金额不明 3：门店金额字段写成非法字符串（挂起）
+      单边账 7：渠道有门店无 4（渠道为准补记）+ 门店有渠道无 3（挂起）
+      跨天 2：门店 pay_time 改到相邻日期（挂起）
+      状态 2：门店 status 改掉（挂起）
+    注入用独立的下标集合，互不重叠，保证正好 20 条、类型清晰可解释。
     """
     rnd = random.Random(f"store-{day}")
     rows = [dict(r) for r in channel_rows[:n]]   # 先复制成一致
 
-    # 1) 渠道有、门店无：随机删掉约 DIFF_RATE_SINGLE 比例
-    drop_idx = set(rnd.sample(range(n), max(1, int(n * DIFF_RATE_SINGLE))))
-    # 2) 门店有、渠道无：额外多记几条（不在渠道集合里）
-    extra = []
-    for i in range(max(1, int(n * DIFF_RATE_SINGLE))):
+    idx = list(range(n))
+    rnd.shuffle(idx)
+    p = DIFF_PLAN
+    cursor = 0
+
+    def take(k):
+        nonlocal cursor
+        sel = idx[cursor:cursor + k]
+        cursor += k
+        return sel
+
+    # 1) 手续费 6：门店金额 = 渠道金额 + 手续费典型值（门店多记）
+    for i in take(p["fee"]):
+        rows[i]["amount"] = f"{(Decimal(rows[i]['amount']) + rnd.choice(FEE_VALUES)):.2f}"
+
+    # 2) 金额不明 3：门店金额写成非法字符串（不可解析）
+    for i in take(p["amount_unknown"]):
+        rows[i]["amount"] = rnd.choice(["N/A", "待确认", "-"])
+
+    # 3) 单边账 7：渠道有门店无 4 + 门店有渠道无 3
+    drop_idx = set(take(4))                     # 渠道有门店无：删门店侧
+    extra = []                                  # 门店有渠道无：额外多记 3 条（不在渠道集合）
+    for k in range(3):
         extra.append({
-            "pay_id": f"PAY{day.replace('-', '')}{n + i + 1:04d}",
+            "pay_id": f"PAY{day.replace('-', '')}{n + k + 1:04d}",
             "channel": rnd.choice(CHANNELS),
             "store": rnd.choice(STORES),
             "amount": f"{rnd.uniform(9.9, 1999.0):.2f}",
             "pay_time": f"{day} {rnd.randint(8, 21):02d}:{rnd.randint(0, 59):02d}:{rnd.randint(0, 59):02d}",
             "status": rnd.choice(STATUSES),
         })
+    # 注意：这里不能用 take(3) 改现有行的 pay_id——那会同时造成「渠道侧原始单号失踪」，
+    # 把「门店有渠道无」误判成「渠道有门店无」。门店多记必须是纯新增行。
 
-    # 3) 金额不一致 + 4) 状态不一致：在保留的行上随机改
-    amt_idx = set(rnd.sample(range(n), max(1, int(n * DIFF_RATE_AMOUNT))))
-    sta_idx = set(rnd.sample(range(n), max(1, int(n * DIFF_RATE_STATUS))))
-    for i in range(n):
-        if i in drop_idx:
-            rows[i] = None            # 标记删除（门店无）
-            continue
-        if i in amt_idx:
-            delta = rnd.choice([Decimal("0.01"), Decimal("0.10"), Decimal("-0.50"), Decimal("10.00")])
-            rows[i]["amount"] = f"{(Decimal(rows[i]['amount']) + delta):.2f}"
-        if i in sta_idx:
-            others = [s for s in STATUSES if s != rows[i]["status"]]
-            rows[i]["status"] = rnd.choice(others)
+    # 4) 跨天 2：门店支付时间改到相邻日期
+    prev_day = (datetime.strptime(day, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+    for i in take(p["cross_day"]):
+        t = rows[i]["pay_time"].split(" ", 1)[1] if " " in rows[i]["pay_time"] else "08:00:00"
+        rows[i]["pay_time"] = f"{prev_day} {t}"
 
+    # 5) 状态 2：门店状态改掉
+    for i in take(p["status"]):
+        others = [s for s in STATUSES if s != rows[i]["status"]]
+        rows[i]["status"] = rnd.choice(others)
+
+    for i in drop_idx:
+        rows[i] = None                          # 标记删除（门店无）
     return [r for r in rows if r is not None] + extra
 
 
@@ -153,6 +201,47 @@ def load_csv(path: Path, source: str) -> list[dict]:
     return rows
 
 
+# ---------------------------------------------------------------- 行级数据校验（功能2 增强）
+
+def validate_rows(rows: list[dict], source: str) -> list[str]:
+    """行级数据校验：逐行检查字段合法性，返回错误清单（定位到行号）。
+
+    校验规则：
+      - pay_id 非空
+      - amount 为正数（可解析且 >= 0，不允许负数 / 非法字符串）
+      - pay_time 格式 YYYY-MM-DD HH:MM:SS（允许只有日期）
+      - status 必须在白名单内
+      - channel / store 非空
+    返回空列表 = 全部合法。有错误时调用方拒绝整份数据（宁缺毋滥，不让脏数据进对账）。
+    """
+    errors: list[str] = []
+    for i, row in enumerate(rows, 2):   # 第 1 行是表头
+        pid = (row.get("pay_id") or "").strip()
+        if not pid:
+            errors.append(f"{source} 第 {i} 行：pay_id 为空")
+
+        amt = (row.get("amount") or "").strip()
+        try:
+            if Decimal(amt) < 0:
+                errors.append(f"{source} 第 {i} 行：金额不能为负数（{amt}）")
+        except InvalidOperation:
+            errors.append(f"{source} 第 {i} 行：金额不是合法数字（{amt}）")
+
+        pt = (row.get("pay_time") or "").strip()
+        if pt and not re.match(r"^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$", pt):
+            errors.append(f"{source} 第 {i} 行：支付时间格式不对（{pt}），应为 YYYY-MM-DD HH:MM:SS")
+
+        st = (row.get("status") or "").strip()
+        if st and st not in STATUSES:
+            errors.append(f"{source} 第 {i} 行：状态不在白名单（{st}），可选：{'、'.join(STATUSES)}")
+
+        if not (row.get("channel") or "").strip():
+            errors.append(f"{source} 第 {i} 行：收款渠道为空")
+        if not (row.get("store") or "").strip():
+            errors.append(f"{source} 第 {i} 行：门店为空")
+    return errors
+
+
 def to_decimal(s: str) -> Decimal:
     try:
         return Decimal((s or "0").strip())
@@ -160,8 +249,27 @@ def to_decimal(s: str) -> Decimal:
         return Decimal("0")
 
 
+def _strict_dec(s: str) -> Decimal | None:
+    """严格解析金额：非法返回 None（用于识别「金额不明」差异）。"""
+    try:
+        v = Decimal((s or "").strip())
+        return None if v < 0 else v
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _day_part(pay_time: str) -> str:
+    """取支付时间的日期部分（跨天判定用）。"""
+    return (pay_time or "").strip().split(" ")[0]
+
+
 def compare(channel_rows: list[dict], store_rows: list[dict]) -> dict:
-    """逐笔核对，返回 {matched, diffs, stats}。金额差异 = 渠道 - 门店。"""
+    """逐笔核对，返回 {matched, diffs, stats}。金额差异 = 渠道 - 门店。
+
+    差异类型：channel_only / store_only / amount / amount_unknown / status / cross_day。
+    - amount_unknown：任一侧金额非法（无法判读），不套「按 0 计」，单列出来挂起。
+    - cross_day：两侧支付时间不在同一自然日（归属日待定）。
+    """
     ch = {}
     for r in channel_rows:
         pid = (r.get("pay_id") or "").strip()
@@ -181,14 +289,21 @@ def compare(channel_rows: list[dict], store_rows: list[dict]) -> dict:
             diffs.append({"type": "channel_only", "pay_id": pid, "channel": c, "store": None})
         elif s and not c:
             diffs.append({"type": "store_only", "pay_id": pid, "channel": None, "store": s})
-        elif to_decimal(c["amount"]) != to_decimal(s["amount"]):
-            delta = to_decimal(c["amount"]) - to_decimal(s["amount"])
-            diffs.append({"type": "amount", "pay_id": pid, "channel": c, "store": s,
-                          "delta": delta})
-        elif (c.get("status") or "").strip() != (s.get("status") or "").strip():
-            diffs.append({"type": "status", "pay_id": pid, "channel": c, "store": s})
         else:
-            matched += 1
+            ca, sa = _strict_dec(c["amount"]), _strict_dec(s["amount"])
+            if ca is None or sa is None:
+                # 金额不明：任一侧金额非法，单独列差异，交由人工核实（不擅自按 0 判）
+                diffs.append({"type": "amount_unknown", "pay_id": pid, "channel": c, "store": s})
+            elif ca != sa:
+                delta = ca - sa
+                diffs.append({"type": "amount", "pay_id": pid, "channel": c, "store": s,
+                              "delta": delta})
+            elif _day_part(c.get("pay_time", "")) != _day_part(s.get("pay_time", "")):
+                diffs.append({"type": "cross_day", "pay_id": pid, "channel": c, "store": s})
+            elif (c.get("status") or "").strip() != (s.get("status") or "").strip():
+                diffs.append({"type": "status", "pay_id": pid, "channel": c, "store": s})
+            else:
+                matched += 1
 
     stats = {
         "channel_total": len(ch),
@@ -203,14 +318,18 @@ DIFF_LABELS = {
     "channel_only": "渠道有、门店无",
     "store_only": "门店有、渠道无",
     "amount": "金额不一致",
+    "amount_unknown": "金额不明",
     "status": "状态不一致",
+    "cross_day": "支付时间跨天",
 }
 
 
 def _fmt(r: dict | None) -> str:
     if r is None:
         return "—"
-    return f"{r.get('channel')}/{r.get('store')}  {to_decimal(r['amount']):.2f} 元  {r.get('status')}"
+    amt = _strict_dec(r.get("amount", ""))
+    amt_s = f"{amt:.2f} 元" if amt is not None else f"金额不明({r.get('amount', '')})"
+    return f"{r.get('channel')}/{r.get('store')}  {amt_s}  {r.get('status')}"
 
 
 def build_report_md(result: dict, day: str, channel_name: str, store_name: str) -> str:
@@ -276,12 +395,40 @@ def build_report_csv(result: dict, day: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def prune_old_reports(day: str) -> list[str]:
+    """按保留天数清理过期的差异表文件（MD + CSV 配对删除）。
+
+    只删文件名形如「收款差异表-YYYY-MM-DD.*」且日期早于保留窗口的文件，
+    返回被删文件清单。保留天数取 keep_days()（默认 7，上限 30）。
+    """
+    keep = keep_days()
+    cutoff = datetime.strptime(day, "%Y-%m-%d") - timedelta(days=keep)
+    removed: list[str] = []
+    if not OUTDIR.exists():
+        return removed
+    for f in sorted(OUTDIR.glob("收款差异表-*.md")):
+        stem = f.stem.replace("收款差异表-", "")
+        try:
+            fday = datetime.strptime(stem, "%Y-%m-%d")
+        except ValueError:
+            continue                      # 非日期命名的文件不动
+        if fday < cutoff:
+            f.unlink(missing_ok=True)
+            removed.append(str(f))
+            csvp = f.with_suffix(".csv")
+            if csvp.exists():
+                csvp.unlink(missing_ok=True)
+                removed.append(str(csvp))
+    return removed
+
+
 def write_reports(result: dict, day: str, channel_name: str, store_name: str) -> tuple[Path, Path]:
     OUTDIR.mkdir(parents=True, exist_ok=True)
     md = OUTDIR / f"收款差异表-{day}.md"
     csvp = OUTDIR / f"收款差异表-{day}.csv"
     md.write_text(build_report_md(result, day, channel_name, store_name), encoding="utf-8")
     csvp.write_text(build_report_csv(result, day), encoding="utf-8")
+    prune_old_reports(day)               # 写新报告时顺带清理过期文件（保留 7 天，可配）
     return md, csvp
 
 
@@ -304,18 +451,40 @@ def run_generate(day: str) -> int:
 
 
 # ---------------------------------------------------------------- 功能3：抓数据库
+# 表名/字段名白名单：抓库时表名与列名都必须在此白名单内，否则拒绝——防 SQL 注入
+# （表名/列名无法参数化，只能用白名单校验，杜绝用户拼进 SELECT 的任意内容）。
+SAFE_TABLE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SAFE_COLUMNS = frozenset(COLUMNS)
+
+
+def _assert_safe_table(table: str) -> str:
+    """校验表名：只允许字母/数字/下划线且不能以数字开头，拒绝即抛 ValueError。"""
+    t = (table or "").strip()
+    if not t or not SAFE_TABLE_RE.match(t):
+        raise ValueError(f"非法表名：{table!r}（只允许字母/数字/下划线）")
+    return t
+
+
 def fetch_from_db(db_kind: str, db_url: str, channel_table: str, store_table: str) -> tuple[list[dict], list[dict]]:
-    """从数据库抓取渠道/门店两张表，返回行列表。db_kind ∈ {sqlite, mysql}。"""
-    col_sql = ", ".join(COLUMNS)
+    """从数据库抓取渠道/门店两张表，返回行列表。db_kind ∈ {sqlite, mysql}。
+
+    安全：表名经白名单正则校验（防 SQL 注入）；列名固定取 COLUMNS 白名单；
+    MySQL 连接只读（readonly=True + SET SESSION TRANSACTION READ ONLY），不写库。
+    """
+    col_sql = ", ".join(COLUMNS)            # 列名来自常量白名单，不接用户输入
+    ct = _assert_safe_table(channel_table)
+    st = _assert_safe_table(store_table)
     if db_kind == "sqlite":
-        conn = sqlite3.connect(db_url)
+        if db_url == ":memory:":
+            raise ValueError("sqlite 不支持 :memory:，请给文件路径")
+        conn = sqlite3.connect(f"file:{db_url}?mode=ro", uri=True)   # 只读打开，防误写
         conn.row_factory = sqlite3.Row
         try:
-            ch = [dict(r) for r in conn.execute(f"SELECT {col_sql} FROM {channel_table}")]
-            st = [dict(r) for r in conn.execute(f"SELECT {col_sql} FROM {store_table}")]
+            ch = [dict(r) for r in conn.execute(f"SELECT {col_sql} FROM {ct}")]
+            stt = [dict(r) for r in conn.execute(f"SELECT {col_sql} FROM {st}")]
         finally:
             conn.close()
-        return ch, st
+        return ch, stt
 
     if db_kind == "mysql":
         try:
@@ -331,13 +500,14 @@ def fetch_from_db(db_kind: str, db_url: str, channel_table: str, store_table: st
             charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor)
         try:
             with conn.cursor() as cur:
-                cur.execute(f"SELECT {col_sql} FROM {channel_table}")
+                cur.execute("SET SESSION TRANSACTION READ ONLY")   # 只读事务，杜绝写库
+                cur.execute(f"SELECT {col_sql} FROM {ct}")
                 ch = list(cur.fetchall())
-                cur.execute(f"SELECT {col_sql} FROM {store_table}")
-                st = list(cur.fetchall())
+                cur.execute(f"SELECT {col_sql} FROM {st}")
+                stt = list(cur.fetchall())
         finally:
             conn.close()
-        return ch, st
+        return ch, stt
 
     raise ValueError(f"未知数据库类型：{db_kind}（支持 sqlite / mysql）")
 

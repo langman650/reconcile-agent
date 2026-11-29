@@ -12,6 +12,8 @@ import data_query
 import ops_store
 import router
 import reconcile_daily
+import reconcile_adjust
+import secret_store
 from datetime import datetime
 from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, UploadFile, File
@@ -427,6 +429,40 @@ def _mask_url(url: str) -> str:
     return url
 
 
+def _encrypt_db_url(url: str) -> str:
+    """保存数据源时，把 MySQL URL 里的密码段加密（其余部分保持明文，方便回显）。
+    sqlite 无密码，原样返回。"""
+    if not url.startswith("mysql://"):
+        return url
+    if "@" not in url:
+        return url
+    head, tail = url.split("@", 1)
+    if ":" in head:
+        scheme_user, password = head.rsplit(":", 1)
+        enc_pw = secret_store.encrypt_secret(password)
+        return f"{scheme_user}:{enc_pw}@{tail}"
+    return url
+
+
+def _decrypt_db_url(url: str) -> str:
+    """抓库前解密数据源 URL 里的密码段。无 enc: 前缀视为明文（兼容旧配置）。"""
+    if not url.startswith("mysql://"):
+        return url
+    if "@" not in url:
+        return url
+    head, tail = url.split("@", 1)
+    if ":" in head:
+        scheme_user, password = head.rsplit(":", 1)
+        if password.startswith("enc:"):
+            return f"{scheme_user}:{secret_store.decrypt_secret(password)}@{tail}"
+    return url
+
+
+def _mask_encrypted_url(url: str) -> str:
+    """列表回显：对已加密的 URL 打码（密码段已是密文，再打一层避免密文长度泄漏）。"""
+    return _mask_url(url)
+
+
 @app.get("/api/reconcile/ds")
 def api_reconcile_ds_list():
     """列出数据源配置（MySQL 密码打码，不泄明文）。"""
@@ -442,7 +478,7 @@ def api_reconcile_ds_list():
 
 @app.post("/api/reconcile/ds")
 def api_reconcile_ds_save(d: DataSourceReq, _auth: None = Depends(_require_ops_auth)):
-    """新增/覆盖一条数据源配置（需运维口令）。"""
+    """新增/覆盖一条数据源配置（需运维口令）。MySQL 密码加密存储。"""
     if not d.name or not d.name.strip():
         raise HTTPException(400, "配置名不能为空")
     if d.db_kind not in ("sqlite", "mysql"):
@@ -451,9 +487,13 @@ def api_reconcile_ds_save(d: DataSourceReq, _auth: None = Depends(_require_ops_a
         raise HTTPException(400, "数据库连接不能为空")
     if not d.channel_table.strip() or not d.store_table.strip():
         raise HTTPException(400, "渠道表名和门店表名不能为空")
+    try:
+        stored_url = _encrypt_db_url(d.db_url.strip())   # 密码加密落盘（fail closed）
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
     cfg = _load_ds_config()
     cfg[d.name.strip()] = {
-        "db_kind": d.db_kind, "db_url": d.db_url.strip(),
+        "db_kind": d.db_kind, "db_url": stored_url,
         "channel_table": d.channel_table.strip(), "store_table": d.store_table.strip(),
     }
     _save_ds_config(cfg)
@@ -475,22 +515,29 @@ def api_reconcile_ds_delete(name: str = "", _auth: None = Depends(_require_ops_a
 
 @app.post("/api/reconcile/run-ds")
 def api_reconcile_run_ds(d: DataSourceReq, _auth: None = Depends(_require_ops_auth)):
-    """功能3：按数据源配置抓库并对账，返回差异表结果。"""
+    """功能3：按数据源配置抓库并对账，返回差异表结果。抓库前解密连接串。"""
     day = datetime.now().strftime("%Y-%m-%d")
     try:
+        db_url = _decrypt_db_url(d.db_url)   # 解密密码段（明文兼容）
         ch, st = reconcile_daily.fetch_from_db(
-            d.db_kind, d.db_url, d.channel_table, d.store_table)
+            d.db_kind, db_url, d.channel_table, d.store_table)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(400, f"抓库失败：{exc}")
     result = reconcile_daily.compare(ch, st)
     md, csvp = reconcile_daily.write_reports(
         result, day, f"数据库.{d.channel_table}", f"数据库.{d.store_table}")
+    # 落账单库 + 生成调账提案（差异的「后半场」，供人工审核执行）
+    reconcile_adjust.import_ledger(day, ch, st)
+    proposal = reconcile_adjust.build_proposal(result["diffs"], day, actor="system") \
+        if result["diffs"] else {"ok": False}
     return {
         "day": day,
         "stats": result["stats"],
         "diff_total": result["stats"]["diff_total"],
         "report_md": str(md), "report_csv": str(csvp),
         "diff_labels": reconcile_daily.DIFF_LABELS,
+        "proposal": {"prop_id": proposal.get("prop_id"),
+                     "summary": proposal.get("summary", [])},
     }
 
 
@@ -502,11 +549,16 @@ def api_reconcile_generate(_auth: None = Depends(_require_ops_auth)):
     st = reconcile_daily.gen_store_data(day, ch, 1000)
     result = reconcile_daily.compare(ch, st)
     md, csvp = reconcile_daily.write_reports(result, day, "渠道收款(自动生成)", "门店记账(自动生成)")
+    reconcile_adjust.import_ledger(day, ch, st)
+    proposal = reconcile_adjust.build_proposal(result["diffs"], day, actor="system") \
+        if result["diffs"] else {"ok": False}
     return {
         "day": day,
         "stats": result["stats"],
         "diff_total": result["stats"]["diff_total"],
         "report_md": str(md), "report_csv": str(csvp),
+        "proposal": {"prop_id": proposal.get("prop_id"),
+                     "summary": proposal.get("summary", [])},
     }
 
 
@@ -540,14 +592,24 @@ async def api_reconcile_import(
             reconcile_daily.validate_columns(list(reader.fieldnames or []), name)
         except reconcile_daily.TemplateError as exc:
             raise HTTPException(400, str(exc))
+        # 行级校验：非法数据整份拒绝，定位到行号（宁缺毋滥）
+        row_errs = reconcile_daily.validate_rows(rows, name)
+        if row_errs:
+            raise HTTPException(400, f"{name} 数据不合法：\n" + "\n".join(row_errs[:20])
+                                + (f"\n……共 {len(row_errs)} 处错误" if len(row_errs) > 20 else ""))
 
     result = reconcile_daily.compare(ch_rows, st_rows)
     md, csvp = reconcile_daily.write_reports(result, day, channel.filename, store.filename)
+    reconcile_adjust.import_ledger(day, ch_rows, st_rows)
+    proposal = reconcile_adjust.build_proposal(result["diffs"], day, actor="human") \
+        if result["diffs"] else {"ok": False}
     return {
         "day": day,
         "stats": result["stats"],
         "diff_total": result["stats"]["diff_total"],
         "report_md": str(md), "report_csv": str(csvp),
+        "proposal": {"prop_id": proposal.get("prop_id"),
+                     "summary": proposal.get("summary", [])},
     }
 
 
@@ -586,3 +648,126 @@ def api_reconcile_download(path: str = ""):
     if not p.exists():
         raise HTTPException(404, "文件不存在")
     return FileResponse(p, filename=p.name)
+
+
+# ---------------------------------------------------------------- 调账提案 + 规则治理
+
+class AdjustAction(BaseModel):
+    prop_id: str = ""
+    change_id: str = ""
+    actor: str = ""
+    reason: str = ""
+
+
+class RuleChangeReq(BaseModel):
+    rule_id: str = ""
+    field: str = ""
+    old_value: str = ""
+    new_value: str = ""
+    actor: str = ""
+
+
+class BasisReq(BaseModel):
+    basis: str = "hold"
+
+
+def _prop_view(p: dict) -> dict:
+    """提案给前端看的视图：items 的 before/after 解析成对象，并聚合 summary。"""
+    items = []
+    by_basis: dict[str, int] = {}
+    for it in p.get("items", []):
+        items.append({**{k: it[k] for k in ("pay_id", "diff_type", "rule_id", "basis",
+                                            "action", "reason")},
+                      "before": json.loads(it["before_json"]),
+                      "after": json.loads(it["after_json"])})
+        by_basis[it["basis"]] = by_basis.get(it["basis"], 0) + 1
+    summary = [{"basis": b, "label": reconcile_adjust.BASIS_LABELS.get(b, b),
+                "count": by_basis[b]} for b in sorted(by_basis, key=lambda k: -by_basis[k])]
+    return {**{k: p[k] for k in ("prop_id", "batch", "status", "created_by", "created_at",
+                                 "decided_by", "decided_at", "executed_at", "note")},
+            "items": items, "summary": summary}
+
+
+@app.get("/api/reconcile/adjust/rules")
+def api_adjust_rules():
+    """差异规则表（10 条）：判定条件 + 建议基准 + 默认动作 + 理由模板。"""
+    return {"rules": reconcile_adjust.ADJUST_RULES,
+            "basis_labels": reconcile_adjust.BASIS_LABELS,
+            "default_basis": reconcile_adjust.get_default_basis()}
+
+
+@app.post("/api/reconcile/adjust/basis")
+def api_adjust_basis(b: BasisReq, _auth: None = Depends(_require_ops_auth)):
+    """设置「默认以谁为准」（channel/store/hold），仅作规则未命中时的兜底。"""
+    r = reconcile_adjust.set_default_basis(b.basis)
+    if not r["ok"]:
+        raise HTTPException(400, r["message"])
+    return r
+
+
+@app.get("/api/reconcile/adjust/proposals")
+def api_adjust_proposals():
+    """调账提案列表（含 items）。"""
+    props = reconcile_adjust.list_proposals()
+    return {"proposals": [_prop_view(p) for p in props]}
+
+
+@app.post("/api/reconcile/adjust/approve")
+def api_adjust_approve(a: AdjustAction, _auth: None = Depends(_require_ops_auth)):
+    """人工确认调账提案（approve 与 execute 分开：先认可方向，再执行改账）。"""
+    r = reconcile_adjust.approve(a.prop_id, actor=a.actor or "human")
+    if not r["ok"]:
+        raise HTTPException(400, r["message"])
+    return r
+
+
+@app.post("/api/reconcile/adjust/execute")
+def api_adjust_execute(a: AdjustAction, _auth: None = Depends(_require_ops_auth)):
+    """执行已确认的调账提案：改账单数据（记日志，可回滚）。"""
+    r = reconcile_adjust.execute(a.prop_id)
+    if not r["ok"]:
+        raise HTTPException(400, r["message"])
+    return r
+
+
+@app.post("/api/reconcile/adjust/rollback")
+def api_adjust_rollback(a: AdjustAction, _auth: None = Depends(_require_ops_auth)):
+    """回滚已执行的调账提案。"""
+    r = reconcile_adjust.rollback(a.prop_id, actor=a.actor or "human")
+    if not r["ok"]:
+        raise HTTPException(400, r["message"])
+    return r
+
+
+@app.get("/api/reconcile/adjust/rule-changes")
+def api_rule_changes():
+    """规则变更列表（留痕不可删）。"""
+    return {"changes": reconcile_adjust.list_rule_changes()}
+
+
+@app.post("/api/reconcile/adjust/rule-change")
+def api_rule_change_propose(r: RuleChangeReq, _auth: None = Depends(_require_ops_auth)):
+    """提一条「改规则」变更（pending，需另一人审批）。"""
+    res = reconcile_adjust.propose_rule_change(
+        r.rule_id, r.field, r.old_value, r.new_value, r.actor or "human")
+    if not res["ok"]:
+        raise HTTPException(400, res["message"])
+    return res
+
+
+@app.post("/api/reconcile/adjust/rule-change/approve")
+def api_rule_change_approve(a: AdjustAction, _auth: None = Depends(_require_ops_auth)):
+    """审批规则变更（审批人必须与提案人不同）。"""
+    res = reconcile_adjust.approve_rule_change(a.change_id, a.actor or "human")
+    if not res["ok"]:
+        raise HTTPException(400, res["message"])
+    return res
+
+
+@app.post("/api/reconcile/adjust/rule-change/rollback")
+def api_rule_change_rollback(a: AdjustAction, _auth: None = Depends(_require_ops_auth)):
+    """回滚一条已生效的规则变更。"""
+    res = reconcile_adjust.rollback_rule_change(a.change_id, a.actor or "human")
+    if not res["ok"]:
+        raise HTTPException(400, res["message"])
+    return res
