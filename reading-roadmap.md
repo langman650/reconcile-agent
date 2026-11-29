@@ -9,7 +9,7 @@
 ## 阶段 0：先跑通再读（10 分钟）
 
 ```
-cd G:\task\reconcile-agent
+cd <项目目录>
 python verify.py
 python ask.py --offline "退款 8000 元需要谁审批？"
 python ask.py --debug "运费退吗"

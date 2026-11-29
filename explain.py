@@ -20,7 +20,7 @@ from pathlib import Path
 
 import ask
 
-DEFAULT_XLSX = Path(r"E:\<内部代码仓库>\co\recon-demo\diff_report.xlsx")
+DEFAULT_XLSX = Path(r"<项目目录>\diff_report.xlsx")
 
 # R08：单笔差异绝对值不超过 1 元视为分位精度差异，超过 1 元必须人工复核
 TOLERANCE = Decimal("1.00")

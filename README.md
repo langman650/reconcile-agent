@@ -107,8 +107,8 @@
 
 | 项 | 位置 / 值 |
 |---|---|
-| Ollama | `G:\Ollama\`（v0.40.17，开始菜单有快捷方式，登录自启） |
-| 模型目录 | `G:\ollama-models`（`OLLAMA_MODELS` 环境变量，用户级） |
+| Ollama | `<Ollama安装目录>`（v0.40.17，开始菜单有快捷方式，登录自启） |
+| 模型目录 | `<模型目录>`（`OLLAMA_MODELS` 环境变量，用户级） |
 | 模型 | `qwen2.5:1.5b`，1.12 GB，来源 ModelScope GGUF + `ollama create` |
 | 生成层验收 | `python verify.py --llm` → **21/21**（16 题走模型，5 道拒答不调模型） |
 
@@ -152,7 +152,7 @@
 每次拒答都会追加一行到 `uncovered.log`（时间 / 原问题 / 最接近条款+分数）。攒一周看一遍，出现三次以上的就是该补的规则：
 
 ```powershell
-Get-Content G:\task\reconcile-agent\uncovered.log
+Get-Content <项目目录>\uncovered.log
 ```
 
 拒答时输出里会附带四件事：覆盖范围、拒答原因（分数不够 / 概念缺失并点出缺哪个词）、最接近的条款（明确标注「仅供参考，不构成答案」）、补规则的入口。相关度为 0 时会直接说「没有任何条款与之相关」，不会硬推一条误导人。
@@ -178,7 +178,7 @@ Get-Content G:\task\reconcile-agent\uncovered.log
 **两个日志的分工**：`uncovered.log` 记「答不出来」的（规则缺失），`feedback.log` 记「答错了」的（规则写得不准）。前者指向「该加新规则」，后者指向「该改已有规则」——同一批真实样本，一个开新条款，一个修旧条款。
 
 ```powershell
-Get-Content G:\task\reconcile-agent\feedback.log | ConvertFrom-Json |
+Get-Content <项目目录>\feedback.log | ConvertFrom-Json |
   Where-Object { $_.kind -eq 'wrong' } | Select-Object question, note, refs
 ```
 
@@ -267,15 +267,15 @@ R01 在 12 条时 6.354、13 条时 6.628、14 条时 7.040——IDF 依赖语�
 教训：**别指望小模型自觉守格式，能用代码兜住的不要靠提示词。**
 
 **13. `ollama list` 空列表，不是模型丢了，是 serve 实例没带 `OLLAMA_MODELS`（Ollama 0.40.17）。**
-症状：`/api/tags` 返回 `{"models":[]}`，`ollama list` 只有表头；但 `G:\ollama-models` 下 blobs / manifests-v2 完好。模型目录默认回落点是 `%USERPROFILE%\.ollama\models`（空目录，serve 启动时会自己建出 blobs/manifests/manifests-v2）。
-判别方法（一条命令定生死）：另起一个实例 `OLLAMA_MODELS=G:\ollama-models OLLAMA_HOST=127.0.0.1:11435 ollama serve`，如果这个实例能看到模型 → 100% 是环境变量问题，不是文件/版本问题。
+症状：`/api/tags` 返回 `{"models":[]}`，`ollama list` 只有表头；但 `<模型目录>` 下 blobs / manifests-v2 完好。模型目录默认回落点是 `%USERPROFILE%\.ollama\models`（空目录，serve 启动时会自己建出 blobs/manifests/manifests-v2）。
+判别方法（一条命令定生死）：另起一个实例 `OLLAMA_MODELS=<模型目录> OLLAMA_HOST=127.0.0.1:11435 ollama serve`，如果这个实例能看到模型 → 100% 是环境变量问题，不是文件/版本问题。
 根因：**用户级环境变量只进"登录会话派生"的进程环境块**。从提权 cmd / 计划任务 / 服务上下文拉起的 Ollama 拿不到 `OLLAMA_MODELS`，就会落到空的默认目录。serve 启动日志里能看到 `OLLAMA_MODELS:%USERPROFILE%\.ollama\models` 和 `corrupt manifests detected ... The system cannot find the path specified`。
-**junction 救不了**：把默认目录做成指向 `G:\ollama-models` 的目录联接（junction）后，`ollama list` 仍然是空、读 manifest 报 `The system cannot find the path specified`——实测 0.40.17 不支持经过 reparse point 的模型目录。必须真实目录 + 环境变量。
+**junction 救不了**：把默认目录做成指向 `<模型目录>` 的目录联接（junction）后，`ollama list` 仍然是空、读 manifest 报 `The system cannot find the path specified`——实测 0.40.17 不支持经过 reparse point 的模型目录。必须真实目录 + 环境变量。
 修复：
-- `G:\Ollama\start-serve.vbs` 已放进用户启动文件夹（登录自启、脚本内显式设 `OLLAMA_MODELS`，不依赖继承）；
-- 一次性把变量写成机器级：`setx OLLAMA_MODELS "G:\ollama-models" /M`（管理员）；或双击 `G:\Ollama\fix-ollama-admin.bat`（自动提权，杀进程 + 写机器级变量 + 起 serve + 验证）；
+- `<Ollama安装目录>\start-serve.vbs` 已放进用户启动文件夹（登录自启、脚本内显式设 `OLLAMA_MODELS`，不依赖继承）；
+- 一次性把变量写成机器级：`setx OLLAMA_MODELS "<模型目录>" /M`（管理员）；或双击 `<Ollama安装目录>\fix-ollama-admin.bat`（自动提权，杀进程 + 写机器级变量 + 起 serve + 验证）；
 - 提权启动的旧实例普通权限杀不掉（`taskkill` 报"拒绝访问"），要么用管理员终端，要么右键托盘图标退出。
-- **`setx /M` 的时序坑**：`setx` 只影响**之后新建**的环境块，不改变当前进程（含它随后启动的子进程）的环境。所以「同一个脚本里先 `setx`、再起 serve」依然会拿到旧环境，落回空目录，表现为 `ask.py` 报 `HTTP Error 404: Not Found`（模型找不到）并降级抽取式。正确写法是脚本里先 `set "OLLAMA_MODELS=G:\ollama-models"` 设本进程变量，再 `start "" /b ollama.exe serve`。
+- **`setx /M` 的时序坑**：`setx` 只影响**之后新建**的环境块，不改变当前进程（含它随后启动的子进程）的环境。所以「同一个脚本里先 `setx`、再起 serve」依然会拿到旧环境，落回空目录，表现为 `ask.py` 报 `HTTP Error 404: Not Found`（模型找不到）并降级抽取式。正确写法是脚本里先 `set "OLLAMA_MODELS=<模型目录>"` 设本进程变量，再 `start "" /b ollama.exe serve`。
 - 托盘程序（`ollama app.exe`）也会自己拉起 serve，它继承的是**拉起它的那个进程**的环境；只要有一处环境不对，就会多出一个"端口被占、但模型为空"的实例，重启后才会恢复。
 教训：**凡是"起得来但读不到配置"的服务，先怀疑环境变量没继承，别急着怀疑文件损坏。**
 
@@ -373,7 +373,7 @@ demo 库的「退款 8000 元谁审批」对应 **R12**，opco 库对应 **R13**
 ## 怎么跑
 
 ```bash
-cd G:\task\reconcile-agent
+cd <项目目录>
 
 python verify.py                    # 一键验收 21 题（不调模型，1 秒）
 python verify.py -v                 # 附带每题 top3 分数

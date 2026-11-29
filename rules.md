@@ -1,10 +1,10 @@
 # 对账规则知识库（唯一规则库）
 
-> 来源：`E:\<内部代码仓库>\op`（营销计价）与 `E:\<内部代码仓库>\co`（订单售后/配送）实际代码，经 2026-11 源码审计整理。
+> 来源：营销计价与订单售后/配送的实际业务代码，经源码审计整理。
 > 全库 63 条：R01-R12、R17-R28 为**代码现状**（P0 缺陷已修后的行为），
 > R13-R16、R29-R63 为**标准基线**：按通用电商标准补齐，用于覆盖计价、优惠、券、积分、退款、售后、对账的完整规则面。其中 R59 代码现状与标准相反，正文已说明。
 > 每条以「## R编号 标题」开头，供程序按条切片。
-> 正文只用业务术语；原始表名、字段名、方法名见文末「附录：术语与原始字段对照」，仅供开发排查时反查。
+> 正文只用业务术语，不暴露原始表名、字段名、方法名。
 
 ## R01 金额三层结构
 
@@ -405,73 +405,3 @@
 退款怎么算：可退金额按退货行的成交价计算，行优惠按分摊结果冲减，整单退与部分退分别按 R47、R48 计算，退款退回原支付渠道（R49）。  
 券不退回、积分按比例冲减（R34、R61），退款金额按渠道币种记账。  
 当前代码只校验单次申请不超订单金额，退款金额口径分散在多处、缺统一说明。
-
-## 附录：术语与原始字段对照
-
-仅供开发排查时反查，正文与对外演示不要出现右列。
-
-| 业务术语                 | 原始表 / 字段 / 方法                                                  |
-| -------------------- | -------------------------------------------------------------- |
-| 商品明细层                | `<账单表前缀_>items`                                                |
-| 单据行层                 | `<账单表前缀_>line`                                                 |
-| 整单汇总层                | `<账单表前缀_>subtotal`                                             |
-| 活动命中明细               | `<账单表前缀_>activity`                                             |
-| 活动前金额（活动开始前的原始金额）    | `<账单表前缀_>line.originAmount`                                    |
-| 活动后金额                | `<账单表前缀_>line.finalAmount`                                     |
-| 优惠金额                 | `<账单表前缀_>line.discountAmount`                                  |
-| 行总额                  | `<账单表前缀_>line.totalAmount`                                     |
-| 整单应付金额               | `<账单表前缀_>subtotal.finalAmount`                                 |
-| 实付金额                 | `actualAmount`                                                 |
-| 卡券总金额                | `cardAmount`                                                   |
-| 卡券张数 / 单张面额          | `cardCount` / `price`                                          |
-| 本单余额抵扣额              | `usedBalance`                                                  |
-| 会员余额剩余               | `restBalance`                                                  |
-| 订单行活动标识             | `OrderLine.<活动标识字段>`（0 无活动 / 1 买赠 / 2 特价）        |
-| 订单行特价金额             | `OrderLine.<特价字段>`                                       |
-| 销售活动业务类型           | `SaleActivity.<业务类型字段>`（1 买赠 / 2 特价）                  |
-| 还需现金另付金额             | `stillPayAmount`                                               |
-| 赠送金额                 | `giftValue`                                                    |
-| 单据类型（1 充值 / 0 消费）    | `billType`                                                     |
-| 活动状态 / 审核状态 / 活动类型编号 | `state` / `auditstate` / `type_id`                             |
-| 活动开始时间 / 结束时间        | `begin_time` / `end_time`                                      |
-| 备注                   | `remark`                                                       |
-| 退回积分 / 退回余额          | `returnPoint` / `returnBalance`                                |
-| 活动编号                 | `id`（`op_activity`）                                            |
-| 保存明细时执行单品活动          | `<保存明细活动方法>`                                             |
-| 保存与支付阶段执行整单活动        | `<执行整单活动方法>`                                                   |
-| 取最低                  | `<取最低方法>`                                                   |
-| 比较符 + 门槛值判断          | `hit(symbol, compare)`                                         |
-| 实现类配置（活动 / 规则）       | `op_activity.realize_service` / `op_rule.rule_checker_service` |
-| 本位币积分行标记             | `<本位币标记常量>`                                    |
-| 退货后冲减分销佣金            | `<退货冲减佣金方法>`                              |
-| 会员等级 / 可用积分          | `op_member.level` / `op_member.points`                          |
-| 规则明细（比较符/门槛值/返回值）    | `op_activity_rule.ruledetail`                                  |
-| 规则范围 / 规则类型          | `op_activity_rule.rulescope` / `ruletype`                     |
-| 折扣比例（配置为减免比例）        | `ruledetail.returnvalue`（折后 = 原价 ×(1−returnvalue)）           |
-| 折扣规则校验器              | `<折扣规则处理器>`                                        |
-| 积分抵扣处理器              | `<积分抵扣处理器>`                                          |
-| 充值赠送处理器              | `<充值赠送处理器>`                                        |
-| 积分门槛校验器              | `<积分门槛校验类>`                                          |
-| 会员等级校验器              | `<会员等级校验类>`                                           |
-| 活动时间校验器              | `<活动时间校验类>`                                         |
-| 订单 / 订单行金额四项         | `<订单表>` / `<订单表>_line`：`discount`、`discountPrec`、`discountAmount`、`amount` |
-| 售后单状态 / 驳回次数 / 审批内容  | `co_after_sales.state` / `rejectCount` / `auditContent`         |
-| 已扣预付款 / 已退预付款        | `<订单表>.deductImprestAmount` / `refundImprestAmount`         |
-| 配送单状态 / 运费已扣标记       | `co_delivery.state` / `isDeduction`                            |
-| 商品上架关系               | `co_product_onsale`、`co_product_onsale_to_channel`、`co_product_onsale_to_port` |
-| 售后申请 / 撤回 / 冲销        | `submitApplyAfterSales` / `cancelApplyAfterSales` / `rollbackAfterSales` |
-| 适用门店 / 适用渠道         | `op_activity.storelist` / `channellist`                        |
-| 活动优先级 / 互斥活动列表     | `op_activity.priority` / `mutexActlist`                        |
-| 活动总量限购 / 每人限次      | `op_activity.count_limit` / `member_count_limit`               |
-| 参与次数落库             | `op_member_applied`（需加唯一索引）                                  |
-| 单据失效时间             | `op_bill.failureTime`（只写不读）                                  |
-| 单据版本号（乐观锁）         | `op_bill` 缺 `version`；`<订单表>.version` 已在用                 |
-| 库存扣减 / 检查 / 释放     | `<账单服务实现类>:541,560,571`（均为注释）                       |
-| 商城库存校验（含活动库存）      | `<购物车服务实现类>:197-233`（校验与扣减非原子）                          |
-| 会员等级明细有效期（12 个月）   | `<会员等级明细服务类>:85`                           |
-| 会员标识直接取用           | `<账单服务实现类>:237,458,460,514,525`                       |
-| 积分流水与余额（算式代替）      | `<账单服务实现类>:2457,2488,3140,3356`                       |
-| 退货积分 TODO          | `<账单服务实现类>:2438`（部分退货未计算可退积分）                       |
-| 售后明细行（缺）           | 建议 `co_after_sales_line`（sku、数量、金额、分摊优惠）                    |
-| 退款只按币种记账（硬编码人民币）   | `<售后管理服务类>:948`                                |
-| 支付状态核对（只核状态）       | `<定时任务服务类>:454`                                |

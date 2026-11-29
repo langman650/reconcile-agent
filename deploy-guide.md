@@ -2,7 +2,7 @@
 
 > 目标：让 HR 或客户打开一个**网址**就能试这套规则问答系统，而不是看你自己电脑上的命令行。
 > 写给谁：准备动手做的你。每一步都有命令、预期输出、为什么这么做。
-> 前置：本机 demo 已完成（`G:\task\reconcile-agent`，两套规则库 21/21 + 66/66 全过）。
+> 前置：本机 demo 已完成（`<项目目录>`，两套规则库 21/21 + 66/66 全过）。
 > 预计耗时：第一次 3-4 小时，第二次 40 分钟。
 
 ---
@@ -157,7 +157,7 @@ python3 --version      # 应 >= 3.10
 
 ### 2.2 上传代码
 
-本机 `G:\task\reconcile-agent` 里只需要这几个文件：
+本机 `<项目目录>` 里只需要这几个文件：
 
 ```
 ask.py  verify.py  rules.md  rules-opco.md  README.md
@@ -169,7 +169,7 @@ ask.py  verify.py  rules.md  rules-opco.md  README.md
 scp root@你的IP:~/
 # 实际命令：
 ssh root@你的IP "mkdir -p /opt/reconcile-agent"
-scp G:/task/reconcile-agent/{ask.py,verify.py,rules.md,rules-opco.md} root@你的IP:/opt/reconcile-agent/
+scp <项目目录>/{ask.py,verify.py,rules.md} root@你的IP:/opt/reconcile-agent/
 ```
 
 > 进阶：把代码推到 Gitee 私有仓库，服务器 `git clone`。以后改代码 `git pull` 就行，比 scp 规范——这也是简历上可以写的一句。
