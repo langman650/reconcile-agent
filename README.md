@@ -458,10 +458,10 @@ curl -s -H "X-Ops-Token: $OPS_TOKEN" http://127.0.0.1:8000/api/ops
 | `verify_ops.py` | 护栏验收 11 项：幂等、MCP 无审批工具、并发改动执行拒绝、回滚后逐字节一致、过期不可批、缺字段拒单等 |
 | `bills/` | 示例账单（channel/platform 两份，故意埋了单边账、分钱级差额、大额差额、状态不一致各一笔） |
 | `reports/` | 对账报告输出目录（`reconcile-时间戳.md`）。仓库里保留了几份**演示用**报告作为样例；日常新生成的报告建议不入库 |
-| `cache.json` | 首次调用模型后自动生成。仓库里那份是演示残留，实际运行会覆盖；建议不入库 |
-| `biz_data.db` | 业务数据样例库（`seed_biz_data.py` 生成，SQLite，全部为硬编码虚构数据，可 `python seed_biz_data.py` 重建） |
-| `uncovered.log` | 拒答记录，一行一条，用于发现该补的规则（本地跑产生；线上另在 `uncovered-online.log`） |
-| `feedback.log` | 用户反馈记录，一行一条 JSON（问题/答案/评价/备注/召回条款），真实错例收集入口。**含真实用户提问，正式对外前建议移出版本库** |
+| `cache.json` | 首次调用模型后自动生成的答案缓存（**运行时产物，已被 .gitignore 排除**） |
+| `biz_data.db` | 业务数据样例库（`seed_biz_data.py` 生成，SQLite，全部为硬编码虚构数据，**运行时产物，已被 .gitignore 排除**） |
+| `uncovered.log` | 拒答记录，一行一条（时间/原问题/最接近条款+分数），用于发现该补的规则（**含真实用户问法，已被 .gitignore 排除，不入库**） |
+| `feedback.log` | 用户反馈记录，一行一条 JSON（问题/答案/评价/备注/召回条款），真实错例收集入口（**含真实用户提问，已被 .gitignore 排除，不入库**） |
 | `vendor/`、`.venv/` | 早期装依赖的残留，**未接入程序，可整目录删除** |
 
 ## 已知限制
