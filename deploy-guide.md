@@ -386,13 +386,14 @@ RestartSec=5
 WantedBy=multi-user.target
 EOF
 
-# 生成运维口令（唯一能批准/回滚写操作的凭据），只留在服务器上
-python3 -c "import secrets;print('OPS_TOKEN='+secrets.token_urlsafe(32))" | sudo tee /opt/reconcile-agent/.env >/dev/null
+# 可选：应急运维口令（写操作默认用「当前登录账号的密码」二次确认，不需要这一项；
+# 只有想让脚本/命令行也能调写接口时，才配这个口令走 X-Ops-Token）
+python3 -c "import secrets;print('OPS_TOKEN='+secrets.token_urlsafe(32))" | sudo tee -a /opt/reconcile-agent/.env >/dev/null
 sudo chmod 600 /opt/reconcile-agent/.env
 ```
 
 > 安全要点：uvicorn 只监听 `127.0.0.1`，公网进不来，外面统一走 Nginx（第 5 节）。直接把 8000 暴露公网是新手最常见的错误。
-> `/api/ops*` 全部要求 `X-Ops-Token` 头，未配 `OPS_TOKEN` 时一律 503（fail closed），所以这一步不能省，否则审批面板用不了。
+> `/api/ops*` 与所有写接口要求身份二次确认：浏览器里弹窗输入当前登录密码（`X-Ops-Password` 头，与 cookie 会话那个账号的密码比对）；配了 `OPS_TOKEN` 时 `X-Ops-Token` 口令也能通过，不配则只走密码这条路，不会 503。
 
 ### 4.3 启动并设自启
 

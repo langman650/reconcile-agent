@@ -43,7 +43,10 @@ OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 # 生成模型常驻时长。默认 5 分钟太短——业务是「问一句停一会儿再问一句」，
 # 每次都要重新加载模型（3b 冷加载实测 ≈9s），是端到端 20s 的主因（B5）。
-OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "15m")
+# -1 表示永久常驻（Ollama 只在显式 keep_alive:0 时才卸载），彻底消除空闲后首请求冷加载。
+# 注意：Ollama 要求 -1 传整数（字符串 "-1" 会 400），故默认值用整数 -1；
+# 若通过环境变量覆盖，需自行保证是合法时长字符串（如 "15m"）或整数。
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", -1)
 # 向量召回用的 embedding 模型。nomic-embed-text 对中文语义区分差（应命中/应拒答重叠），
 # bge-m3（BAAI 多语言）中文效果好，标定出清晰分界（应命中 0.67~0.84 / 应拒答 0.39~0.63）。
 EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
@@ -303,7 +306,7 @@ def _embed(text: str) -> list[float] | None:
     try:
         data = _post(
             "/api/embeddings",
-            {"model": EMBED_MODEL, "prompt": text},
+            {"model": EMBED_MODEL, "prompt": text, "keep_alive": OLLAMA_KEEP_ALIVE},
             timeout=60,  # 模型冷启动（从磁盘加载 1.2GB bge-m3）可能超过 30s
         )
         return data.get("embedding")

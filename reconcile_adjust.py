@@ -284,19 +284,29 @@ def build_proposal(diffs: list[dict], batch: str, actor: str = "human") -> dict:
     """由差异清单生成调账提案：逐条匹配规则，列差异类型 + 建议方向 + 理由 + 改前/改后。
 
     只产提案，**不写账单**。返回 {ok, prop_id, items, summary}；diffs 为空则拒绝建提案。
+
+    挂起核实（hold）/自动核销（settle）不产生实际改账动作（before/after 一致），
+    只登记差异，不进入可执行提案 items，避免审批人被要求对空 diff 做决策。
     """
     if not diffs:
         return {"ok": False, "message": "没有差异，无需生成调账提案"}
     init_ledger()
     items = []
+    hold_count = 0
     for d in diffs:
         r = match_rule(d)
+        if r["action"] in ("hold", "settle"):
+            hold_count += 1
+            continue
         before, after = _plan_action(d, r)
         items.append({
             "pay_id": d.get("pay_id", ""), "diff_type": d.get("type", ""),
             "rule_id": r["rule_id"], "basis": r["basis"], "action": r["action"],
             "reason": r["reason"], "before": before, "after": after,
         })
+    if not items:
+        return {"ok": False,
+                "message": f"全部 {hold_count} 条差异均为挂起核实/自动核销，无需生成可执行调账提案"}
     prop_id = f"ADJ-{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
     with _conn() as c:
         c.execute("INSERT INTO adjust_proposals (prop_id, batch, status, created_by, created_at) "
@@ -309,12 +319,15 @@ def build_proposal(diffs: list[dict], batch: str, actor: str = "human") -> dict:
                 (prop_id, it["pay_id"], it["diff_type"], it["rule_id"], it["basis"], it["action"],
                  it["reason"], json.dumps(it["before"], ensure_ascii=False),
                  json.dumps(it["after"], ensure_ascii=False)))
-        _log(c, prop_id, actor, "propose", {"batch": batch, "items": len(items)})
+        _log(c, prop_id, actor, "propose",
+             {"batch": batch, "items": len(items), "hold_skipped": hold_count})
 
     summary = _summary(items)
     return {"ok": True, "prop_id": prop_id, "batch": batch, "status": "pending",
             "items": items, "summary": summary,
-            "message": f"调账提案已生成（pending），共 {len(items)} 条差异，等待人工确认"}
+            "message": f"调账提案已生成（pending），共 {len(items)} 条差异"
+                       + (f"，另有 {hold_count} 条挂起核实已登记不进入提案" if hold_count else "")
+                       + "，等待人工确认"}
 
 
 def _plan_action(diff: dict, rule: dict) -> tuple[dict, dict]:

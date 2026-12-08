@@ -7,18 +7,20 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b8cff'/%3E%3Ctext x='50' y='70' font-size='60' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ER%3C/text%3E%3C/svg%3E">
 <style>
   :root{
-    --bg:#0a0e1a;
-    --panel:rgba(255,255,255,.04);
-    --panel-border:rgba(255,255,255,.08);
-    --text:#e8ecf5;
-    --muted:#8b94ad;
-    --accent:#5b8cff;
-    --accent2:#9b5cff;
-    --accent3:#00d4c8;
-    --good:#34d399;
-    --warn:#fbbf24;
-    --bad:#fb7185;
-    --info:#60a5fa;
+    --bg:#f4f7fb;
+    --panel:#ffffff;
+    --panel-border:#e2e8f0;
+    --text:#1f2937;
+    --muted:#667085;
+    --accent:#2563eb;
+    --accent2:#7c3aed;
+    --accent3:#0891b2;
+    --good:#0f9d63;
+    --warn:#b54708;
+    --bad:#d92d20;
+    --info:#175cd3;
+    --soft:#f8fafc;
+    --line:#e2e8f0;
   }
   *{box-sizing:border-box}
   body{
@@ -27,43 +29,57 @@
     color:var(--text);
     min-height:100vh;
     background:
-      radial-gradient(1200px 600px at 15% -10%, rgba(91,140,255,.18), transparent 60%),
-      radial-gradient(1000px 500px at 100% 0%, rgba(155,92,255,.15), transparent 55%),
-      radial-gradient(900px 600px at 50% 120%, rgba(0,212,200,.10), transparent 60%),
+      radial-gradient(900px 420px at 10% -10%, rgba(37,99,235,.07), transparent 60%),
+      radial-gradient(800px 380px at 100% 0%, rgba(124,58,237,.05), transparent 55%),
       var(--bg);
     background-attachment:fixed;
   }
   .wrap{max-width:780px;margin:0 auto;padding:2.4rem 1.2rem 5rem}
 
   /* 顶部 */
-  header{margin-bottom:1.6rem}
-  .logo{
-    display:flex;align-items:center;gap:.8rem;
-  }
+  header{margin-bottom:1.4rem}
+  .logo{display:flex;align-items:center;gap:.8rem}
   .logo-mark{
     width:44px;height:44px;border-radius:12px;flex:none;
-    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    background:linear-gradient(135deg,#3b82f6,#7c3aed);
     display:flex;align-items:center;justify-content:center;
     font-size:1.3rem;font-weight:800;color:#fff;
-    box-shadow:0 6px 20px rgba(91,140,255,.45);
+    box-shadow:0 6px 18px rgba(37,99,235,.22);
     position:relative;overflow:hidden;
   }
   .logo-mark::after{
     content:"";position:absolute;inset:0;
-    background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
+    background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);
     transform:translateX(-100%);
     animation:shine 3.5s ease-in-out infinite;
   }
   @keyframes shine{0%,60%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
-  .logo h1{margin:0;font-size:1.35rem;font-weight:700;letter-spacing:.5px}
+  .logo h1{margin:0;font-size:1.35rem;font-weight:750;letter-spacing:.3px;color:#101828}
   .logo .sub{font-size:.8rem;color:var(--muted);margin-top:2px}
   .badges{margin-top:.9rem;display:flex;gap:.5rem;flex-wrap:wrap}
   .badge{
     font-size:.72rem;padding:.28rem .6rem;border-radius:999px;
-    border:1px solid var(--panel-border);background:var(--panel);
+    border:1px solid var(--panel-border);background:#fff;
     color:var(--muted);display:inline-flex;align-items:center;gap:.35rem;
   }
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 0 3px rgba(15,157,99,.14)}
+
+  /* 页签 */
+  .tabs{
+    display:flex;gap:.35rem;margin-bottom:1rem;padding:.35rem;
+    background:#fff;border:1px solid var(--panel-border);border-radius:12px;
+    box-shadow:0 2px 10px rgba(16,24,40,.04);
+  }
+  .tab-btn{
+    flex:1 1 0;margin:0;border:0;background:transparent;color:var(--muted);
+    padding:.62rem .6rem;border-radius:9px;cursor:pointer;
+    font-size:.92rem;font-weight:650;transition:background .18s,color .18s,box-shadow .18s;
+  }
+  .tab-btn:hover{background:var(--soft);color:var(--text);transform:none;box-shadow:none;filter:none}
+  .tab-btn.active{background:var(--accent);color:#fff;box-shadow:0 3px 10px rgba(37,99,235,.22)}
+  .tab-btn.active:hover{background:var(--accent);color:#fff}
+  .tab-panel{display:none}
+  .tab-panel.active{display:block}
 
   /* 面板卡片 */
   .card{
@@ -72,9 +88,7 @@
     border-radius:16px;
     padding:1.1rem 1.2rem;
     margin-top:1rem;
-    backdrop-filter:blur(14px);
-    -webkit-backdrop-filter:blur(14px);
-    box-shadow:0 8px 30px rgba(0,0,0,.25);
+    box-shadow:0 4px 16px rgba(16,24,40,.045);
     animation:rise .35s ease both;
   }
   @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -83,8 +97,8 @@
   .ask-box{position:relative}
   textarea{
     width:100%;min-height:78px;resize:vertical;
-    background:rgba(0,0,0,.25);
-    border:1px solid var(--panel-border);
+    background:#fbfcfe;
+    border:1px solid #d0d8e4;
     border-radius:12px;
     color:var(--text);
     font-size:.98rem;line-height:1.6;
@@ -94,9 +108,9 @@
   }
   textarea:focus{
     border-color:var(--accent);
-    box-shadow:0 0 0 3px rgba(91,140,255,.18), 0 0 24px rgba(91,140,255,.12);
+    box-shadow:0 0 0 3px rgba(37,99,235,.12);
   }
-  textarea::placeholder{color:#5a6478}
+  textarea::placeholder{color:#98a2b3}
   .row{display:flex;align-items:center;gap:.9rem;margin-top:.9rem;flex-wrap:wrap}
   .scope-hint{font-size:.82rem;color:var(--muted);line-height:1.5}
   button{
@@ -104,47 +118,47 @@
     padding:.6rem 1.6rem;
     border:0;border-radius:10px;cursor:pointer;
     font-size:.95rem;font-weight:600;color:#fff;
-    background:linear-gradient(135deg,var(--accent),var(--accent2));
-    box-shadow:0 4px 18px rgba(91,140,255,.4);
+    background:linear-gradient(135deg,#3b82f6,#6d5ce7);
+    box-shadow:0 4px 14px rgba(37,99,235,.22);
     transition:transform .15s, box-shadow .2s, filter .2s;
   }
-  button:hover{transform:translateY(-1px);box-shadow:0 8px 26px rgba(91,140,255,.55);filter:brightness(1.06)}
+  button:hover{transform:translateY(-1px);box-shadow:0 7px 20px rgba(37,99,235,.28);filter:brightness(1.03)}
   button:active{transform:translateY(0)}
-  button:disabled{opacity:.6;cursor:default;transform:none}
+  button:disabled{opacity:.55;cursor:default;transform:none}
 
   /* 引导 */
   .guide{color:var(--muted);font-size:.82rem;margin-top:.85rem;line-height:2}
   .guide b{
-    color:#a8c4ff;cursor:pointer;font-weight:600;
+    color:#1d4ed8;cursor:pointer;font-weight:600;
     padding:.18rem .5rem;border-radius:8px;
-    background:rgba(91,140,255,.08);
+    background:#eff4ff;
     transition:.2s;
   }
-  .guide b:hover{background:rgba(91,140,255,.2);color:#fff}
+  .guide b:hover{background:#dbe8ff;color:#1e40af}
   /* 待审批操作单 */
-  .ops-title{font-size:.9rem;font-weight:600;margin-bottom:.6rem}
+  .ops-title{font-size:.9rem;font-weight:700;margin-bottom:.6rem;color:#101828}
   .ops-note{font-size:.75rem;color:var(--muted);font-weight:400;margin-left:.5rem}
   .ops-list{display:flex;flex-direction:column;gap:.6rem}
   .ops-empty{font-size:.82rem;color:var(--muted);padding:.4rem 0}
-  .ops-item{background:rgba(0,0,0,.18);border-radius:10px;padding:.6rem .8rem;font-size:.85rem}
+  .ops-item{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;font-size:.85rem}
   .ops-head{display:flex;align-items:center;gap:.6rem;margin-bottom:.3rem}
-  .ops-no{font-family:ui-monospace,Consolas,monospace;color:#a8c4ff}
+  .ops-no{font-family:ui-monospace,Consolas,monospace;color:#1d4ed8}
   .ops-time{font-size:.72rem;color:var(--muted);margin-left:auto}
   .ops-line{line-height:1.8}
   .ops-basis{font-size:.78rem;color:var(--muted);margin-top:.25rem}
-  .ops-acts{margin-top:.5rem;display:flex;gap:.5rem}
-  .op-approve{background:rgba(80,220,140,.15);border-color:rgba(80,220,140,.4)}
-  .op-approve:hover{background:rgba(80,220,140,.3)}
-  .op-reject{background:rgba(255,120,120,.12);border-color:rgba(255,120,120,.4)}
-  .op-reject:hover{background:rgba(255,120,120,.25)}
+  .ops-acts{margin-top:.5rem;display:flex;gap:.5rem;flex-wrap:wrap}
+  .op-approve{background:#ecfdf3;border:1px solid #abefc6;color:#067647;box-shadow:none}
+  .op-approve:hover{background:#d6f5e3;box-shadow:none;color:#065f46}
+  .op-reject{background:#fef3f2;border:1px solid #fecdca;color:#b42318;box-shadow:none}
+  .op-reject:hover{background:#fde4e0;box-shadow:none;color:#912018}
   .chip{
-    color:#a8c4ff;cursor:pointer;font-weight:600;font-family:inherit;
+    color:#1d4ed8;cursor:pointer;font-weight:600;font-family:inherit;
     font-size:.82rem;line-height:1.6;
-    padding:.18rem .5rem;border-radius:8px;border:1px solid transparent;
-    background:rgba(91,140,255,.08);
+    padding:.18rem .5rem;border-radius:8px;border:1px solid #dbe7ff;
+    background:#eff4ff;box-shadow:none;
     transition:.2s;
   }
-  .chip:hover{background:rgba(91,140,255,.2);color:#fff;border-color:rgba(91,140,255,.4)}
+  .chip:hover{background:#dbe8ff;color:#1e40af;border-color:#bfd4ff;transform:none;box-shadow:none;filter:none}
 
   /* 回答标签 */
   .tag{
@@ -152,78 +166,74 @@
     font-size:.72rem;margin-left:.6rem;vertical-align:middle;
     font-weight:600;letter-spacing:.3px;
   }
-  .llm{background:rgba(52,211,153,.15);color:var(--good);border:1px solid rgba(52,211,153,.3)}
-  .ext{background:rgba(251,191,36,.15);color:var(--warn);border:1px solid rgba(251,191,36,.3)}
-  .gate{background:rgba(251,113,133,.15);color:var(--bad);border:1px solid rgba(251,113,133,.3)}
-  .meta{background:rgba(96,165,250,.15);color:var(--info);border:1px solid rgba(96,165,250,.3)}
+  .llm{background:#ecfdf3;color:#067647;border:1px solid #abefc6}
+  .ext{background:#fffaeb;color:#b54708;border:1px solid #fedf89}
+  .gate{background:#fef3f2;color:#b42318;border:1px solid #fecdca}
+  .meta{background:#eff8ff;color:#175cd3;border:1px solid #b2ddff}
 
-  .q-title{font-size:1.02rem;font-weight:700;line-height:1.5}
-  .answer{margin:.7rem 0 .3rem;font-size:.95rem;line-height:1.8;white-space:pre-wrap;color:#dbe2f2}
-  .answer::selection{background:rgba(91,140,255,.35)}
+  .q-title{font-size:1.02rem;font-weight:700;line-height:1.5;color:#101828}
+  .answer{margin:.7rem 0 .3rem;font-size:.95rem;line-height:1.8;white-space:pre-wrap;color:#344054}
+  .answer::selection{background:rgba(37,99,235,.2)}
 
   .ref{
     margin-top:.7rem;padding-top:.7rem;
-    border-top:1px dashed rgba(255,255,255,.1);
+    border-top:1px dashed var(--line);
     font-size:.8rem;color:var(--muted);
   }
-  .ref b{color:#8fb4ff;font-weight:600}
+  .ref b{color:#1d4ed8;font-weight:600}
   .ref-item{
     margin-top:.55rem;padding:.55rem .7rem;
-    background:rgba(0,0,0,.18);
-    border-left:2px solid rgba(91,140,255,.4);
+    background:var(--soft);
+    border-left:2px solid #bfd4ff;
     border-radius:8px;
   }
   .ref-item .ref-head{display:flex;align-items:baseline;gap:.5rem;margin-bottom:.3rem}
-  .ref-item .ref-no{color:#8fb4ff;font-weight:700}
-  .ref-item .ref-title{color:#c3cee8;font-weight:600}
-  .ref-item .ref-score{color:#5a6478;font-size:.72rem}
-  .ref-item .ref-text{color:#98a3ba;line-height:1.7;white-space:pre-wrap;font-size:.8rem}
+  .ref-item .ref-no{color:#1d4ed8;font-weight:700}
+  .ref-item .ref-title{color:#344054;font-weight:600}
+  .ref-item .ref-score{color:#98a2b3;font-size:.72rem}
+  .ref-item .ref-text{color:#667085;line-height:1.7;white-space:pre-wrap;font-size:.8rem}
   .hl{
-    color:#ffd54a;font-weight:600;
-    background:rgba(251,191,36,.14);
+    color:#a15c00;font-weight:600;
+    background:#fff4d6;
     padding:0 2px;border-radius:3px;
   }
   .hint{
-    margin-top:.6rem;font-size:.8rem;color:#7d879c;
+    margin-top:.6rem;font-size:.8rem;color:#667085;
     white-space:pre-wrap;line-height:1.7;
-    background:rgba(0,0,0,.18);
+    background:var(--soft);border:1px solid var(--line);
     padding:.6rem .8rem;border-radius:10px;
   }
-  .sugg{
-    margin-top:.6rem;font-size:.82rem;color:var(--muted);line-height:2;
-  }
-  .sugg .sugg-chip{
-    margin:0 .35rem .2rem 0;
-  }
+  .sugg{margin-top:.6rem;font-size:.82rem;color:var(--muted);line-height:2}
+  .sugg .sugg-chip{margin:0 .35rem .2rem 0}
 
-  /* 用户反馈：答完后的「答案对吗」入口 */
+  /* 用户反馈 */
   .fb{
-    margin-top:.7rem;padding-top:.55rem;border-top:1px dashed rgba(255,255,255,.1);
+    margin-top:.7rem;padding-top:.55rem;border-top:1px dashed var(--line);
     display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;
     font-size:.8rem;color:var(--muted);
   }
-  .fb-label{color:#7d879c}
+  .fb-label{color:#667085}
   .fb-btn{
-    border:1px solid rgba(255,255,255,.14);background:transparent;color:#a9b4cb;
+    border:1px solid #d0d8e4;background:#fff;color:#475467;
     padding:.28rem .7rem;border-radius:999px;cursor:pointer;font-size:.78rem;
-    transition:.15s;line-height:1.6;
+    transition:.15s;line-height:1.6;box-shadow:none;
   }
-  .fb-btn:hover{border-color:rgba(91,140,255,.5);color:#fff;background:rgba(91,140,255,.14)}
-  .fb-btn.fb-picked{border-color:rgba(91,140,255,.75);background:rgba(91,140,255,.2);color:#fff}
+  .fb-btn:hover{border-color:#bfd4ff;color:#1d4ed8;background:#eff4ff;transform:none;box-shadow:none;filter:none}
+  .fb-btn.fb-picked{border-color:#2563eb;background:#eff4ff;color:#1d4ed8}
   .fb-note{
     flex:1 1 220px;min-width:180px;margin:0;padding:.4rem .6rem;border-radius:8px;
-    border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:#e6ecf8;
+    border:1px solid #d0d8e4;background:#fff;color:#1f2937;
     font-size:.8rem;font-family:inherit;
   }
-  .fb-note:focus{outline:none;border-color:rgba(91,140,255,.6)}
-  .fb-done{font-size:.8rem;color:#7fc8a9}
-  .fb-bad{color:#e89b9b}
+  .fb-note:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+  .fb-done{font-size:.8rem;color:#067647}
+  .fb-bad{color:#b42318}
 
   /* 加载动画 */
   .loading{display:flex;align-items:center;gap:.7rem;color:var(--muted);font-size:.9rem}
   .spinner{
     width:18px;height:18px;border-radius:50%;flex:none;
-    border:2px solid rgba(255,255,255,.12);
+    border:2px solid #e2e8f0;
     border-top-color:var(--accent);
     animation:spin .8s linear infinite;
   }
@@ -232,85 +242,163 @@
   .err{border-left:3px solid var(--bad)}
   .err b{color:var(--bad)}
 
-  /* 流式：阶段提示 + 草稿（先给人看，final 到达后整体替换为校订版） */
+  /* 流式：阶段提示 + 草稿 */
   .stage-line{display:flex;align-items:center;gap:.7rem;color:var(--muted);font-size:.9rem}
   .draft-wrap{margin-top:.2rem}
   .draft-tag{
     font-size:.72rem;color:var(--muted);letter-spacing:.02em;
-    margin-bottom:.35rem;opacity:.85;
+    margin-bottom:.35rem;opacity:.9;
   }
   .draft-tag::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;
     background:var(--accent);margin-right:.35rem;vertical-align:middle;animation:pulse 1.2s ease-in-out infinite}
   @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
-  .draft{color:var(--muted);font-size:.92rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+  .draft{color:#475467;font-size:.92rem;line-height:1.7;white-space:pre-wrap;word-break:break-word}
   /* 提案快照 diff */
   .snap{margin-top:.5rem;font-size:.8rem;line-height:1.7}
   .snap-head{color:var(--muted);margin-bottom:.2rem}
   .snap-row{display:flex;gap:.5rem}
   .snap-key{color:var(--muted);flex:none;min-width:5.5rem}
-  .snap-before{color:var(--muted)}
-  .snap-after{color:var(--good)}
+  .snap-before{color:#667085}
+  .snap-after{color:#067647}
 
   /* 收款差异对账面板 */
   .rec-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.9rem}
-  .rec-sec{margin-top:.9rem;padding-top:.8rem;border-top:1px dashed rgba(255,255,255,.1)}
+  .rec-sec{margin-top:.9rem;padding-top:.8rem;border-top:1px dashed var(--line)}
   .rec-label{font-size:.82rem;color:var(--muted);margin-bottom:.5rem}
   .rec-import{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
-  .rec-file{font-size:.8rem;color:#a9b4cb;display:inline-flex;align-items:center;gap:.4rem}
+  .rec-file{font-size:.8rem;color:#475467;display:inline-flex;align-items:center;gap:.4rem}
   .rec-file input{font-size:.78rem;color:var(--muted)}
   .rec-ds{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
   .rec-inp{
-    padding:.4rem .6rem;border-radius:8px;border:1px solid rgba(255,255,255,.14);
-    background:rgba(0,0,0,.18);color:#e6ecf8;font-size:.8rem;font-family:inherit;
+    padding:.4rem .6rem;border-radius:8px;border:1px solid #d0d8e4;
+    background:#fff;color:#1f2937;font-size:.8rem;font-family:inherit;
     min-width:150px;flex:1 1 150px;
   }
-  .rec-inp:focus{outline:none;border-color:rgba(91,140,255,.6)}
+  .rec-inp:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
   .rec-ds-list{margin-top:.6rem;display:flex;flex-direction:column;gap:.4rem}
-  .rec-ds-item{font-size:.8rem;color:#a9b4cb;background:rgba(0,0,0,.18);padding:.4rem .7rem;border-radius:8px;
+  .rec-ds-item{font-size:.8rem;color:#475467;background:var(--soft);border:1px solid var(--line);padding:.4rem .7rem;border-radius:8px;
     display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-  .rec-ds-item b{color:#a8c4ff;font-weight:600}
+  .rec-ds-item b{color:#1d4ed8;font-weight:600}
   .rec-ds-item .rec-del{color:var(--bad);cursor:pointer;margin-left:auto}
   .rec-result{margin-top:.9rem;font-size:.85rem;line-height:1.8;white-space:pre-wrap;
-    background:rgba(0,0,0,.2);border-radius:10px;padding:.7rem .9rem;color:#dbe2f2}
-  .rec-result a{color:#8fb4ff}
+    background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;color:#344054}
+  .rec-result a{color:#1d4ed8}
   .rec-result .rec-err{color:var(--bad)}
+  .rec-running{display:flex;align-items:center;gap:.8rem;color:var(--accent);font-size:.95rem;font-weight:600;padding:.35rem 0}
+  .rec-running .spinner{width:22px;height:22px;border-width:3px}
+  .rec-done{color:#067647}
+  .rec-done b{color:var(--accent)}
+  /* 四方对账 */
+  .four-dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin-top:.8rem}
+  .four-kpi{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem}
+  .four-kpi .k{font-size:.72rem;color:var(--muted)}
+  .four-kpi .v{font-size:1.15rem;font-weight:700;color:#101828;margin-top:.15rem}
+  .four-diffs{display:flex;flex-direction:column;gap:.5rem;margin-top:.6rem}
+  .four-diff{border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;background:#fff}
+  .four-diff-head{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+  .four-diff-head b{font-size:.82rem;color:#101828}
+  .four-tag{font-size:.7rem;padding:.1rem .45rem;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+  .four-tag.order{color:#1d4ed8;border-color:#bfdbfe;background:#eff6ff}
+  .four-tag.fund{color:#b45309;border-color:#fde68a;background:#fffbeb}
+  .four-tag.stock{color:#047857;border-color:#a7f3d0;background:#ecfdf5}
+  .four-st{font-size:.7rem;padding:.1rem .45rem;border-radius:99px}
+  .four-st.pending{color:#b45309;background:#fffbeb;border:1px solid #fde68a}
+  .four-st.processing{color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe}
+  .four-st.adjusted{color:#7c3aed;background:#f5f3ff;border:1px solid #ddd6fe}
+  .four-st.confirmed{color:#047857;background:#ecfdf5;border:1px solid #a7f3d0}
+  .four-st.closed{color:#475467;background:#f2f4f7;border:1px solid #e4e7ec}
+  .four-diff-body{font-size:.78rem;color:#475467;margin-top:.35rem;line-height:1.6}
+  .four-diff-acts{display:flex;gap:.4rem;margin-top:.45rem;flex-wrap:wrap}
   .rec-reports{display:flex;flex-direction:column;gap:.4rem}
-  .rec-report-item{font-size:.8rem;color:#a9b4cb;display:flex;align-items:center;gap:.6rem}
-  .rec-report-item a{color:#8fb4ff;text-decoration:none}
+  .rec-report-item{font-size:.8rem;color:#475467;display:flex;align-items:center;gap:.6rem}
+  .rec-report-item a{color:#1d4ed8;text-decoration:none}
   .rec-report-item a:hover{text-decoration:underline}
 
   /* 调账提案 + 规则治理 */
-  .adj-prop{background:rgba(0,0,0,.18);border-radius:10px;padding:.7rem .9rem;margin-bottom:.5rem}
+  .adj-prop{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin-bottom:.5rem}
   .adj-prop-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;font-size:.82rem}
-  .adj-prop-head b{color:#a8c4ff}
+  .adj-prop-head b{color:#1d4ed8}
   .adj-status{font-size:.72rem;padding:.15rem .5rem;border-radius:20px;font-weight:600}
-  .adj-st-pending{background:rgba(255,193,7,.15);color:#ffc107}
-  .adj-st-approved{background:rgba(59,130,246,.18);color:#6aa6ff}
-  .adj-st-executed{background:rgba(34,197,94,.15);color:#4ade80}
-  .adj-st-rolled_back{background:rgba(148,163,184,.15);color:#94a3b8}
-  .adj-summary{font-size:.78rem;color:#a9b4cb;margin:.4rem 0}
+  .adj-st-pending{background:#fffaeb;color:#b54708}
+  .adj-st-approved{background:#eff8ff;color:#175cd3}
+  .adj-st-executed{background:#ecfdf3;color:#067647}
+  .adj-st-rolled_back{background:#f2f4f7;color:#475467}
+  .adj-summary{font-size:.78rem;color:#475467;margin:.4rem 0}
   .adj-summary span{margin-right:.8rem}
-  .adj-item{font-size:.78rem;color:#c4cde0;padding:.3rem 0;border-top:1px dashed rgba(255,255,255,.07);
+  .adj-item{font-size:.78rem;color:#344054;padding:.3rem 0;border-top:1px dashed var(--line);
     display:flex;gap:.6rem;flex-wrap:wrap;align-items:baseline}
   .adj-item .b{font-weight:600}
   .adj-basis{font-size:.7rem;padding:.1rem .45rem;border-radius:5px;font-weight:600}
-  .adj-basis-channel{background:rgba(34,197,94,.15);color:#4ade80}
-  .adj-basis-hold{background:rgba(255,193,7,.15);color:#ffc107}
-  .adj-basis-auto_settle{background:rgba(59,130,246,.15);color:#6aa6ff}
-  .adj-basis-store{background:rgba(168,85,247,.15);color:#c084fc}
-  .adj-reason{color:#8b95ad;font-size:.76rem}
+  .adj-basis-channel{background:#ecfdf3;color:#067647}
+  .adj-basis-hold{background:#fffaeb;color:#b54708}
+  .adj-basis-auto_settle{background:#eff8ff;color:#175cd3}
+  .adj-basis-store{background:#f4f3ff;color:#6941c6}
+  .adj-reason{color:#98a2b3;font-size:.76rem}
   .adj-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
   .rule-table{width:100%;border-collapse:collapse;font-size:.76rem;margin-top:.5rem}
-  .rule-table th,.rule-table td{border:1px solid rgba(255,255,255,.1);padding:.35rem .5rem;text-align:left}
-  .rule-table th{color:#a8c4ff;font-weight:600;background:rgba(0,0,0,.18)}
-  .rule-table td{color:#c4cde0}
+  .rule-table th,.rule-table td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left}
+  .rule-table th{color:#1d4ed8;font-weight:600;background:#f2f6fc}
+  .rule-table td{color:#344054}
+
+  /* 登录状态条 */
+  .auth-bar{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
+  .auth-user{font-size:.82rem;color:#344054;font-weight:600}
+  .auth-role{font-size:.7rem;padding:.1rem .45rem;border-radius:20px;background:#eff8ff;color:#175cd3;font-weight:600}
+  .auth-role.admin{background:#f4f3ff;color:#6941c6}
+  .auth-link{
+    font-size:.78rem;color:#1d4ed8;cursor:pointer;background:#eff4ff;border:1px solid #dbe7ff;
+    padding:.2rem .6rem;border-radius:8px;font-weight:600;
+  }
+  .auth-link:hover{background:#dbe8ff}
+
+  /* 弹窗 */
+  .modal{
+    position:fixed;inset:0;background:rgba(16,24,40,.36);z-index:50;
+    display:flex;align-items:center;justify-content:center;padding:1rem;
+  }
+  .modal[hidden]{display:none}
+  .modal-card{
+    width:100%;max-width:420px;background:#fff;border:1px solid var(--panel-border);
+    border-radius:14px;padding:1.1rem 1.2rem;box-shadow:0 18px 50px rgba(16,24,40,.2);
+    animation:rise .22s ease both;
+  }
+  .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem}
+  .modal-head b{font-size:1rem;color:#101828}
+  .modal-x{border:0;background:transparent;color:var(--muted);font-size:1.3rem;cursor:pointer;line-height:1;padding:0 .25rem;box-shadow:none}
+  .modal-x:hover{color:var(--text);background:transparent;transform:none;box-shadow:none;filter:none}
+  .m-field{display:flex;flex-direction:column;gap:.25rem;margin:.55rem 0}
+  .m-field label{font-size:.78rem;color:var(--muted)}
+  .m-field input{
+    padding:.5rem .65rem;border:1px solid #d0d8e4;border-radius:8px;
+    background:#fff;color:#1f2937;font-size:.88rem;font-family:inherit;width:100%;
+  }
+  .m-field input:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1)}
+  .m-note{font-size:.76rem;color:var(--muted);line-height:1.6;margin:.5rem 0 0}
+  .m-inline{display:flex;gap:.5rem;align-items:stretch}
+  .m-inline input{flex:1 1 auto;min-width:0}
+  .m-code-btn{
+    margin-left:0;white-space:nowrap;padding:.5rem .7rem;font-size:.78rem;
+    background:#eff4ff;color:#1d4ed8;border:1px solid #dbe7ff;box-shadow:none;
+  }
+  .m-code-btn:hover{background:#dbe8ff;color:#1e40af;box-shadow:none}
+  .m-code-btn:disabled{opacity:.6;cursor:default}
+  .m-msg{
+    font-size:.76rem;line-height:1.6;margin-top:.6rem;padding:.4rem .6rem;
+    border-radius:8px;background:#eff8ff;color:#175cd3;
+  }
+  .m-msg.err{background:#fef3f2;color:#b42318}
+  .m-acts{margin-top:.9rem;display:flex;gap:.5rem;justify-content:flex-end}
+  .m-acts button{margin-left:0;padding:.5rem 1.1rem}
+  .m-acts .m-cancel{background:#fff;color:#475467;border:1px solid #d0d8e4;box-shadow:none}
+  .m-acts .m-cancel:hover{background:#f8fafc;box-shadow:none;color:#1f2937}
 
   @media (max-width:560px){
     .wrap{padding:1.4rem .8rem 4rem}
     .row{gap:.6rem}
     button{margin-left:0;width:100%}
+    .tab-btn{width:auto}
   }
-</style>
+  </style>
 </head>
 <body>
 <div class="wrap">
@@ -327,9 +415,19 @@
       <span class="badge" id="kb-badge">业务智能体</span>
       <span class="badge">双闸门防幻觉</span>
       <span class="badge">数据不出本机</span>
+      <span class="badge" id="app-ver" title="页面版本：用于确认是否加载到最新代码">v1.3</span>
     </div>
+    <div class="auth-bar" id="auth-bar"><span class="auth-user">正在检查登录状态…</span></div>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="功能页签">
+    <button class="tab-btn active" id="tab-qa" role="tab" aria-selected="true" onclick="switchTab('qa')">💬 业务问答 · 操作单</button>
+    <button class="tab-btn" id="tab-rec" role="tab" aria-selected="false" onclick="switchTab('rec')">📊 收款对账</button>
+    <button class="tab-btn" id="tab-four" role="tab" aria-selected="false" onclick="switchTab('four')">🧩 四方对账</button>
+    <button class="tab-btn" id="tab-admin" role="tab" aria-selected="false" onclick="switchTab('admin')" hidden>👤 用户管理</button>
+  </nav>
+
+  <div class="tab-panel active" id="panel-qa" role="tabpanel">
   <div class="card ask-box">
     <textarea id="q" placeholder="输入业务问题，例如：满减门槛怎么判断？或：0.18裸铜库存多少？"></textarea>
     <div class="row">
@@ -357,21 +455,27 @@
     <div id="ops-list" class="ops-list">加载中……</div>
   </div>
 
+  <div id="out"></div>
+  </div><!-- /panel-qa -->
+
+  <div class="tab-panel" id="panel-rec" role="tabpanel">
   <div class="card" id="reconcile-panel">
-    <div class="ops-title">收款差异对账 <span class="ops-note">每日自动生成 / 手工导入 / 抓数据库</span></div>
+    <div class="ops-title">收款差异对账 <span class="ops-note">下载模板 → 填 Excel → 导入对账 → 下载差异表</span></div>
 
     <div class="rec-actions">
+      <button class="chip" onclick="recDownloadTemplate()">⬇ 下载数据模板(Excel)</button>
+      <a class="chip" href="/api/reconcile/template?format=csv" style="text-decoration:none">⬇ 模板 CSV</a>
       <button class="chip" onclick="recGenerate()">⚙ 生成今天数据并对账</button>
-      <button class="chip" onclick="recDownloadTemplate()">⬇ 下载数据模板</button>
     </div>
 
     <div class="rec-sec">
-      <div class="rec-label">手工导入（功能2）</div>
+      <div class="rec-label">手工导入 · 支持 Excel / CSV</div>
       <div class="rec-import">
-        <label class="rec-file">渠道收款 CSV <input type="file" id="rec-channel" accept=".csv"></label>
-        <label class="rec-file">门店记账 CSV <input type="file" id="rec-store" accept=".csv"></label>
+        <label class="rec-file">渠道收款 <input type="file" id="rec-channel" accept=".xlsx,.xlsm,.csv"></label>
+        <label class="rec-file">门店记账 <input type="file" id="rec-store" accept=".xlsx,.xlsm,.csv"></label>
         <button class="chip" onclick="recImport()">导入并对账</button>
       </div>
+      <div class="rec-hint" style="font-size:12px;color:var(--muted,#888);margin-top:6px">用模板里的「渠道收款」「门店记账」两个 sheet 各存一份文件上传；列标题不可改动。</div>
     </div>
 
     <div class="rec-sec">
@@ -406,16 +510,384 @@
     </div>
   </div>
 
-  <div id="out"></div>
+  </div><!-- /panel-rec -->
+
+  <div class="tab-panel" id="panel-four" role="tabpanel">
+  <div class="card">
+    <div class="ops-title">四方对账 <span class="ops-note">平台 · 总部 · 渠道 · 门店 · 订单/资金/货流三层勾稽</span></div>
+
+    <div class="rec-actions">
+      <button class="chip" onclick="fourDownloadTemplate()">⬇ 下载数据模板(Excel)</button>
+      <button class="chip" onclick="fourRun()">⚙ 生成演示数据并对账</button>
+      <button class="chip" onclick="fourLoadDashboard()">↻ 刷新看板</button>
+      <button class="chip" onclick="fourLoadDiffs()">↻ 刷新差异单</button>
+    </div>
+
+    <div class="rec-sec">
+      <div class="rec-label">手工导入 · 四方数据（平台结算单 / 总部台账 / 渠道出库单 / 门店核销单）</div>
+      <div class="rec-import">
+        <label class="rec-file">平台结算单 <input type="file" id="four-platform" accept=".xlsx,.xlsm,.csv"></label>
+        <label class="rec-file">总部台账 <input type="file" id="four-hq" accept=".xlsx,.xlsm,.csv"></label>
+        <label class="rec-file">渠道出库单 <input type="file" id="four-channel" accept=".xlsx,.xlsm,.csv"></label>
+        <label class="rec-file">门店核销单 <input type="file" id="four-store" accept=".xlsx,.xlsm,.csv"></label>
+        <button class="chip" onclick="fourImport()">导入并对账</button>
+      </div>
+      <div class="rec-hint" style="font-size:12px;color:var(--muted,#888);margin-top:6px">先下载数据模板，按「业务单号」对齐四方各填一份文件上传；平台结算单必填，其余缺省按该方无记录处理。列标题不可改动。</div>
+    </div>
+
+    <div id="four-dashboard" class="four-dashboard"></div>
+
+    <div class="rec-sec">
+      <div class="rec-label">三层对账结果</div>
+      <div id="four-summary" class="rec-result"></div>
+    </div>
+
+    <div class="rec-sec">
+      <div class="rec-label">差异单（状态机：待处理 → 处理中 → 已调整 → 已确认 → 关闭）</div>
+      <div class="rec-actions">
+        <select id="four-filter-status" class="rec-inp" onchange="fourLoadDiffs()">
+          <option value="">全部状态</option>
+          <option value="pending">待处理</option>
+          <option value="processing">处理中</option>
+          <option value="adjusted">已调整</option>
+          <option value="confirmed">已确认</option>
+          <option value="closed">关闭</option>
+        </select>
+        <select id="four-filter-layer" class="rec-inp" onchange="fourLoadDiffs()">
+          <option value="">全部层</option>
+          <option value="order">订单层</option>
+          <option value="fund">资金层</option>
+          <option value="stock">货流层</option>
+        </select>
+      </div>
+      <div id="four-diffs" class="four-diffs"></div>
+    </div>
+
+    <div class="rec-sec">
+      <div class="rec-label">四方确认与结算</div>
+      <div id="four-confirm" class="rec-result"></div>
+      <div class="rec-actions" style="margin-top:.5rem">
+        <button class="chip" onclick="fourConfirmParty('平台')">平台确认</button>
+        <button class="chip" onclick="fourConfirmParty('总部')">总部确认</button>
+        <button class="chip" onclick="fourConfirmParty('渠道')">渠道确认</button>
+        <button class="chip" onclick="fourConfirmParty('门店')">门店确认</button>
+        <button class="chip" onclick="fourSettle()">生成结算付款申请</button>
+      </div>
+    </div>
+  </div>
+  </div><!-- /panel-four -->
+
+  <div class="tab-panel" id="panel-admin" role="tabpanel">
+    <div class="card">
+      <div class="ops-title">用户列表 <span class="ops-note">管理员可重置密码 / 停用账号</span></div>
+      <div id="admin-users"></div>
+    </div>
+    <div class="card">
+      <div class="ops-title">操作日志 <span class="ops-note">登录、改账、回滚、重置密码均留痕</span></div>
+      <div id="admin-logs"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><b id="modal-title"></b><button class="modal-x" onclick="closeModal()" aria-label="关闭">×</button></div>
+    <div id="modal-body"></div>
+    <div class="m-msg" id="m-msg" hidden></div>
+    <div class="m-acts">
+      <button class="m-cancel" onclick="closeModal()">取消</button>
+      <button id="modal-ok" onclick="modalOk()">确定</button>
+    </div>
+  </div>
 </div>
 
 <script>
-function askSample(t){document.getElementById('q').value=t;doAsk();}
+let authUser = null;
+function switchTab(name){
+  if(name === 'admin' && !(authUser && authUser.role === 'admin')) name = 'qa';
+  const qa = name === 'qa', rec = name === 'rec', four = name === 'four', adm = name === 'admin';
+  document.getElementById('panel-qa').classList.toggle('active', qa);
+  document.getElementById('panel-rec').classList.toggle('active', rec);
+  document.getElementById('panel-four').classList.toggle('active', four);
+  document.getElementById('panel-admin').classList.toggle('active', adm);
+  ['qa','rec','four','admin'].forEach(n=>{
+    const btn = document.getElementById('tab-' + n);
+    btn.classList.toggle('active', n === name);
+    btn.setAttribute('aria-selected', String(n === name));
+  });
+  try{ sessionStorage.setItem('ra_tab', name); }catch(e){}
+  if(four){ fourLoadDashboard(); fourLoadDiffs(); fourLoadConfirm(); }
+}
+(function initTab(){
+  let saved = 'qa';
+  try{ saved = sessionStorage.getItem('ra_tab') || 'qa'; }catch(e){}
+  if(location.hash === '#reconcile') saved = 'rec';
+  if(location.hash === '#qa') saved = 'qa';
+  if(location.hash === '#four') saved = 'four';
+  switchTab(saved);
+})();
+
+// ---------------- 用户 / 鉴权 / 弹窗 ----------------
+let modalSubmit = null;
+let modalCancelHook = null;   // 弹窗被取消时的收尾回调（Promise 版弹窗用）
+function mval(id){ const e = document.getElementById('m-' + id); return e ? e.value.trim() : ''; }
+// 手机号规范化：中文输入法打出的全角数字、复制粘贴带进来的空格/零宽字符/横线，
+// 正则一律不认，用户看着是 11 位却报「请输入 11 位手机号」。这里统一转半角、去杂字符。
+function normPhone(v){
+  let s = String(v == null ? '' : v);
+  s = s.replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g,
+    c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  return s.replace(/[\s\u00A0\u200B-\u200D\uFEFF\-－—()（）]/g, '');
+}
+function openModal(title, html, fn){
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = html;
+  modalSubmit = fn;
+  mMsg('');
+  document.getElementById('modal').hidden = false;
+  const ph = document.getElementById('m-phone');
+  if(ph){
+    ph.addEventListener('input', ()=>{
+      const n = normPhone(ph.value);
+      if(n !== ph.value) ph.value = n;   // 边输边把全角/空格纠掉
+      mMsg('');                          // 一动手就把上一条报错清掉，别留旧提示误导
+    });
+  }
+}
+function mMsg(text, isErr){
+  const el = document.getElementById('m-msg');
+  if(!el) return;
+  el.hidden = !text;
+  el.className = 'm-msg' + (isErr ? ' err' : '');
+  el.textContent = text || '';
+}
+function closeModal(){
+  document.getElementById('modal').hidden = true;
+  modalSubmit = null;
+  if(modalCancelHook){ const f = modalCancelHook; modalCancelHook = null; f(); }   // 让等待中的 Promise 收尾
+}
+async function modalOk(){ if(modalSubmit) await modalSubmit(); }
+
+let authConfig = {sms_mode:'aliyun', register_enabled:true};
+async function loadAuthConfig(){
+  try{
+    const r = await fetchWithTimeout('/api/auth/config');
+    if(r.ok) authConfig = await r.json();
+  }catch(e){}
+}
+function authName(){ return authUser ? (authUser.phone || authUser.username || '') : 'human'; }
+
+function renderAuthBar(){
+  const bar = document.getElementById('auth-bar');
+  if(!authUser){
+    bar.innerHTML = '<span class="auth-user">未登录</span>'
+      + '<button class="auth-link" onclick="showLogin()">登录</button>'
+      + (authConfig.register_enabled === false ? '' : '<button class="auth-link" onclick="showRegister()">注册</button>')
+      + '<button class="auth-link" onclick="showForgot()">重置密码</button>';
+  }else{
+    bar.innerHTML = '<span class="auth-user">' + esc(authName()) + '</span>'
+      + '<span class="auth-role ' + (authUser.role === 'admin' ? 'admin' : '') + '">'
+      + (authUser.role === 'admin' ? '管理员' : '普通用户') + '</span>'
+      + '<button class="auth-link" onclick="showChangePw()">改密码</button>'
+      + '<button class="auth-link" onclick="doLogout()">退出</button>';
+  }
+  document.getElementById('tab-admin').hidden = !(authUser && authUser.role === 'admin');
+}
+
+async function loadMe(){
+  try{
+    const r = await fetchWithTimeout('/api/auth/me');
+    authUser = (await r.json()).user || null;
+  }catch(e){ authUser = null; }
+  renderAuthBar();
+  if(authUser && authUser.role === 'admin'){ loadUsers(); loadLogs(); }
+}
+
+// 退出登录：清会话 cookie + 清本地缓存的写操作密码，然后回到未登录初始态
+async function doLogout(){
+  try{ await fetchWithTimeout('/api/auth/logout', {method:'POST'}); }catch(e){}
+  opsClearPw();
+  authUser = null;
+  opsToken = '';
+  renderAuthBar();
+  switchTab('qa');
+  // 面板里的数据都是上一个账号看过的，刷新一次保证干净
+  location.reload();
+}
+
+// 发验证码按钮：60 秒倒计时（后端也会限频，这里只是体验）
+function bindCodeBtn(btnId, phoneId, purpose){
+  const btn = document.getElementById(btnId);
+  if(!btn) return;
+  btn.addEventListener('click', async ()=>{
+    const phone = normPhone(mval(phoneId));
+    if(!/^1\d{10}$/.test(phone)){
+      const hasWide = /[^\x00-\x7F]/.test(mval(phoneId));
+      mMsg('手机号需 11 位数字，当前 ' + phone.length + ' 位'
+        + (hasWide ? '（含全角/异常字符，已自动转换，请再点一次）' : ''), true);
+      return;
+    }
+    if(purpose === 'register' && authConfig.register_enabled === false){
+      mMsg('自助注册已关闭，请联系管理员', true); return;
+    }
+    btn.disabled = true;
+    try{
+      const r = await fetchWithTimeout('/api/auth/send-code', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({phone:phone, purpose:purpose})});
+      const d = await r.json();
+      if(!r.ok) throw new Error(d.detail || '发送失败');
+      mMsg(d.dev_code ? ('验证码已生成（自用模式）：' + d.dev_code) : '验证码已发送，5 分钟内有效');
+      let left = 60;
+      btn.textContent = left + 's';
+      const timer = setInterval(()=>{
+        left -= 1;
+        btn.textContent = left + 's';
+        if(left <= 0){ clearInterval(timer); btn.disabled = false; btn.textContent = '获取验证码'; }
+      }, 1000);
+    }catch(e){
+      btn.disabled = false; btn.textContent = '获取验证码'; mMsg(e.message, true);
+    }
+  });
+}
+
+function showLogin(){
+  openModal('登录',
+    '<div class="m-field"><label>手机号</label><input id="m-phone" inputmode="numeric" maxlength="11" autocomplete="tel"></div>'
+    + '<div class="m-field"><label>密码</label><input id="m-password" type="password" autocomplete="current-password"></div>'
+    + '<p class="m-note">手机号即账号；改账 / 回滚需登录后再输入本人密码二次确认。</p>',
+    async()=>{
+      const r = await fetchWithTimeout('/api/auth/login', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({phone:normPhone(mval('phone')), password:mval('password')})});
+      const d = await r.json();
+      if(!r.ok){ mMsg(d.detail || '登录失败', true); return; }
+      closeModal(); authUser = d.user; renderAuthBar();
+      if(authUser.role === 'admin'){ loadUsers(); loadLogs(); }
+    });
+}
+
+function showRegister(){
+  if(authConfig.register_enabled === false){
+    mMsg('自助注册已关闭，请联系管理员', true); return;
+  }
+  openModal('注册账号',
+    '<div class="m-field"><label>手机号（11 位，1 开头）</label><input id="m-phone" inputmode="numeric" maxlength="11" autocomplete="tel"></div>'
+    + '<div class="m-field"><label>密码（至少 8 位，需含字母和数字）</label><input id="m-password" type="password" autocomplete="new-password"></div>'
+    + '<div class="m-field"><label>短信验证码</label><div class="m-inline">'
+    + '<input id="m-code" inputmode="numeric" maxlength="6" placeholder="6 位数字">'
+    + '<button type="button" class="m-code-btn" id="m-send-register">获取验证码</button></div></div>'
+    + '<p class="m-note">验证码 5 分钟有效、用完即焚；注册的码不能用于重置密码。</p>',
+    async()=>{
+      const r = await fetchWithTimeout('/api/auth/register', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({phone:normPhone(mval('phone')), password:mval('password'), code:mval('code')})});
+      const d = await r.json();
+      if(!r.ok){ mMsg(d.detail || '注册失败', true); return; }
+      closeModal(); showLogin();
+    });
+  bindCodeBtn('m-send-register', 'm-phone', 'register');
+}
+
+function showForgot(){
+  openModal('重置密码',
+    '<div class="m-field"><label>手机号</label><input id="m-phone" inputmode="numeric" maxlength="11" autocomplete="tel"></div>'
+    + '<div class="m-field"><label>短信验证码</label><div class="m-inline">'
+    + '<input id="m-code" inputmode="numeric" maxlength="6" placeholder="6 位数字">'
+    + '<button type="button" class="m-code-btn" id="m-send-reset">获取验证码</button></div></div>'
+    + '<div class="m-field"><label>新密码（至少 8 位，需含字母和数字）</label><input id="m-newpw" type="password" autocomplete="new-password"></div>'
+    + '<p class="m-note">密码加密存储、无法找回，只能重设。验证码只验证手机号归属；重置后旧密码立即失效、所有设备下线。</p>',
+    async()=>{
+      const r = await fetchWithTimeout('/api/auth/forgot', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({phone:normPhone(mval('phone')), code:mval('code'), new_password:mval('newpw')})});
+      const d = await r.json();
+      if(!r.ok){ mMsg(d.detail || '重置失败', true); return; }
+      closeModal(); showLogin();
+    });
+  bindCodeBtn('m-send-reset', 'm-phone', 'reset');
+}
+
+function showChangePw(){
+  openModal('修改密码',
+    '<div class="m-field"><label>原密码</label><input id="m-oldpw" type="password" autocomplete="current-password"></div>'
+    + '<div class="m-field"><label>新密码（至少 8 位，需含字母和数字）</label><input id="m-newpw" type="password" autocomplete="new-password"></div>',
+    async()=>{
+      const r = await fetchWithTimeout('/api/auth/password', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({old_password:mval('oldpw'), new_password:mval('newpw')})});
+      const d = await r.json();
+      if(!r.ok){ mMsg(d.detail || '修改失败', true); return; }
+      closeModal(); authUser = null; renderAuthBar(); showLogin();
+    });
+}
+
+// ---------------- 管理员：用户列表 / 日志 ----------------
+async function loadUsers(){
+  const box = document.getElementById('admin-users');
+  if(!box) return;
+  try{
+    const r = await fetchWithTimeout('/api/admin/users');
+    if(!r.ok){ box.innerHTML = '<div class="ops-empty">无权访问</div>'; return; }
+    const d = await r.json();
+    box.innerHTML = '<table class="rule-table"><tr><th>ID</th><th>用户名</th><th>角色</th><th>手机号</th><th>状态</th><th>最近登录</th><th>操作</th></tr>'
+      + d.users.map(u=>'<tr><td>' + u.id + '</td><td>' + esc(u.username) + '</td><td>'
+        + (u.role === 'admin' ? '管理员' : '用户') + '</td><td>' + esc(u.phone || u.username) + '</td><td>'
+        + (u.status === 'active' ? '正常' : '停用') + '</td><td>' + esc(u.last_login_at || '—') + '</td><td>'
+        + '<button class="chip" onclick="showAdminReset(' + u.id + ')">重置密码</button> '
+        + '<button class="chip" onclick="toggleUser(' + u.id + ',\'' + u.status + '\')">'
+        + (u.status === 'active' ? '停用' : '启用') + '</button></td></tr>').join('')
+      + '</table>';
+  }catch(e){ box.innerHTML = '<div class="ops-empty">加载失败：' + esc(e.message) + '</div>'; }
+}
+
+function showAdminReset(id){
+  openModal('重置用户密码',
+    '<div class="m-field"><label>新密码（至少 8 位，需含字母和数字）</label><input id="m-newpw" type="password"></div>'
+    + '<p class="m-note">重置后该用户所有设备立即下线。</p>',
+    async()=>{
+      const r = await fetchWithTimeout('/api/admin/users/reset', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({user_id:id, new_password:mval('newpw')})});
+      const d = await r.json();
+      if(!r.ok){ mMsg(d.detail || '重置失败', true); return; }
+      closeModal(); loadUsers(); loadLogs();
+    });
+}
+
+async function toggleUser(id, status){
+  const next = status === 'active' ? 'disabled' : 'active';
+  try{
+    const r = await fetchWithTimeout('/api/admin/users/status', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({user_id:id, status:next})});
+    const d = await r.json();
+    if(!r.ok){ alert(d.detail || '操作失败'); return; }
+    loadUsers(); loadLogs();
+  }catch(e){ alert(e.message); }
+}
+
+async function loadLogs(){
+  const box = document.getElementById('admin-logs');
+  if(!box) return;
+  try{
+    const r = await fetchWithTimeout('/api/admin/logs?limit=200');
+    const d = await r.json();
+    box.innerHTML = '<table class="rule-table"><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>来源</th><th>结果</th><th>详情</th></tr>'
+      + d.logs.map(x=>'<tr><td>' + esc(x.ts) + '</td><td>' + esc(x.actor) + '</td><td>'
+        + esc(x.action) + '</td><td>' + esc(x.target) + '</td><td>'
+        + (x.source === 'four' ? '四方对账' : '通用') + '</td><td>'
+        + (x.status === 'ok' ? '成功' : '失败') + '</td><td>' + esc(x.detail) + '</td></tr>').join('')
+      + '</table>';
+  }catch(e){ box.innerHTML = '<div class="ops-empty">加载失败：' + esc(e.message) + '</div>'; }
+}
+
+function askSample(t){switchTab('qa');document.getElementById('q').value=t;doAsk();}
 // 示例 chip 按钮统一走 ask()；与 askSample 等价，保留两个名字便于外部链接复用
 function ask(t){askSample(t);}
 // 全局转义：doAsk / loadOps 共用。
 // 曾经只定义在 doAsk 内部，导致查数据和操作单面板渲染时 ReferenceError（页面像卡死）。
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 // 统一超时：网络卡住时不再让页面永远停在“加载中……”
 async function fetchWithTimeout(url, opts={}, ms=15000){
   const ctl = new AbortController();
@@ -679,7 +1151,7 @@ async function doAsk(){
       el.innerHTML=`<div class="q-title">${esc(r.question)}<span class="tag ext">写操作提案</span></div>
         <div class="answer"><b>已生成待审批操作单</b><br>${esc(p.summary||'')}<br>操作单号 <b>${esc(p.op_id)}</b>（状态 pending）</div>
         ${snap}
-        <div class="hint">AI 只能提案，无法自己批准。请到下方「待审批操作单」面板点「批准并执行」，或「驳回」。批准后才会真正落库，出问题可回滚。</div>`;
+        <div class="hint">AI 只能提案，无法自己批准。请到本页下方「待审批操作单」面板点「批准并执行」，或「驳回」。批准后才会真正落库，出问题可回滚。</div>`;
       el.innerHTML += `<div class="answer" style="margin-top:6px">操作单已刷新到下方列表，请滚动查看。</div>`;
     } else {
       const missing = (p.missing||[]).map(x=>`<li>${esc(x)}</li>`).join('');
@@ -721,38 +1193,68 @@ async function doAsk(){
   out.appendChild(el);
 }
 
-// ---------------- 待审批操作单（人工审批入口，token 一次性 + 运维口令） ----------------
+// ---------------- 待审批操作单（人工审批入口，token 一次性 + 当前账号密码二次确认） ----------------
 let opsToken = '';
 const OPS_STATUS_TAG = {pending:['pend','待审批'],approved:['ok','已批准'],executed:['ext','已执行'],
                         rejected:['gate','已驳回'],expired:['gate','已过期'],rolled_back:['gate','已回滚']};
 
-// 运维口令只存在本标签页的 sessionStorage，关掉页面即失效；不进 cookie、不进 URL。
-function opsAskToken(){
-  const t = prompt('请输入运维口令（服务端 OPS_TOKEN）') || '';
-  if(t) sessionStorage.setItem('opsAuth', t); else sessionStorage.removeItem('opsAuth');
-  return t;
+// 写操作二次确认用「当前登录账号的密码」（X-Ops-Password），不再需要服务端运维口令。
+// 密码只存在本标签页的 sessionStorage，关掉页面即失效；不进 cookie、不进 URL。
+function opsClearPw(){
+  try{ sessionStorage.removeItem('opsPw'); sessionStorage.removeItem('opsAuth'); }catch(e){}
 }
-function opsHeaders(extra, ask){
-  let t = sessionStorage.getItem('opsAuth') || '';
-  if(!t && ask) t = opsAskToken();   // 仅交互场景才弹窗，避免页面一加载就追问口令
-  return Object.assign({}, extra || {}, {'X-Ops-Token': t});
+function opsCachedPw(){
+  try{ return sessionStorage.getItem('opsPw') || ''; }catch(e){ return ''; }
+}
+// 密码弹窗（Promise 版）：点「确定」拿到密码；点「取消」/× 返回 null（调用方据此不发起请求）
+function askWritePassword(){
+  return new Promise(resolve=>{
+    if(!authUser){
+      alert('请先登录（页面右上角「登录」）后再执行此操作');
+      showLogin(); resolve(null); return;
+    }
+    openModal('密码确认 · 本次写操作',
+      '<div class="m-field"><label>请输入当前账号（' + esc(authName()) + '）的登录密码</label>'
+      + '<input id="m-ops-pw" type="password" autocomplete="current-password" placeholder="登录密码"></div>'
+      + '<p class="m-note">密码只用于确认这次操作是你本人发起的，保存在本标签页内，关闭页面即失效。</p>',
+      ()=>{
+        const p = mval('ops-pw');
+        modalCancelHook = null;      // 这次是「确定」，不走取消回调
+        closeModal();
+        if(p){ try{ sessionStorage.setItem('opsPw', p); }catch(e){} }
+        resolve(p || null);
+      });
+    modalCancelHook = ()=>resolve(null);   // 取消 / 关闭
+    const ph = document.getElementById('m-ops-pw');
+    if(ph) setTimeout(()=>{ try{ ph.focus(); }catch(e){} }, 30);
+  });
+}
+// 每次写请求都带 X-Ops-Password；没有缓存且是交互场景时弹窗问密码
+async function opsHeaders(extra, ask){
+  let p = opsCachedPw();
+  if(!p && ask){
+    p = await askWritePassword();
+    if(!p) throw new Error('已取消操作');   // 用户取消：干脆别发请求，避免报成「密码错误」
+  }
+  return Object.assign({}, extra || {}, {'X-Ops-Password': p});
 }
 
 async function loadOps(interactive){
   const box = document.getElementById('ops-list');
   try{
-    let r = await fetchWithTimeout('/api/ops', {headers: opsHeaders(null, interactive)});
+    let r = await fetchWithTimeout('/api/ops', {headers: await opsHeaders(null, interactive)});
     if(r.status === 401 && interactive){
-      sessionStorage.removeItem('opsAuth');
-      if(opsAskToken()) r = await fetchWithTimeout('/api/ops', {headers: opsHeaders()});   // 取消输入就不再纠缠
+      opsClearPw();
+      const pw = await askWritePassword();            // 取消输入就不再纠缠
+      if(pw) r = await fetchWithTimeout('/api/ops', {headers: await opsHeaders()});
     }
     if(r.status === 401){
-      box.innerHTML = '<div class="ops-empty">🔒 需要运维口令。'
-        + '<button class="chip" onclick="loadOps(true)">输入口令</button></div>';
+      box.innerHTML = '<div class="ops-empty">🔒 需要密码确认身份。'
+        + '<button class="chip" onclick="loadOps(true)">输入密码</button></div>';
       return;
     }
     if(r.status === 503){
-      box.innerHTML = '<div class="ops-empty">写操作接口未启用：服务端未配置 OPS_TOKEN。</div>';
+      box.innerHTML = '<div class="ops-empty">写操作接口暂不可用（服务端未就绪），请稍后重试。</div>';
       return;
     }
     const data = await r.json();
@@ -790,59 +1292,77 @@ async function opAction(action, opId){
   if(action==='rollback' && !confirm('确认回滚？将删除该单生成的订单并恢复到执行前状态。')) return;
   try{
     const resp = await fetchWithTimeout('/api/ops/'+action, {method:'POST',
-      headers: opsHeaders({'Content-Type':'application/json'}, true),
+      headers: await opsHeaders({'Content-Type':'application/json'}, true),
       body: JSON.stringify({op_id:opId, token:opsToken})});
     const r = await resp.json();
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); throw new Error('运维口令错误（已清除，请重新点击重输）'); }
+    if(resp.status === 401){ opsClearPw(); throw new Error((r.detail || '密码错误或登录已失效') + '（已清除，请重新点击重输）'); }
     if(!resp.ok) throw new Error(r.detail || r.message || 'HTTP '+resp.status);
     if(action==='approve' && r.execute && !r.execute.ok) throw new Error(r.execute.message);
     const msg = action==='approve' ? '已批准并执行' : (action==='reject' ? '已驳回' : '已回滚');
     alert(msg + (r.execute&&r.execute.message ? '：'+r.execute.message : ''));
-  }catch(e){ alert('操作失败：'+e.message); }
+  }catch(e){ if(!isCancel(e)) alert('操作失败：'+e.message); }
   loadOps();
 }
 
 // ---------------- 收款差异对账 ----------------
-// 复用 opsHeaders 的运维口令鉴权（X-Ops-Token）。对账动作属于运维/业务操作，统一走同一道口令。
+// 复用 opsHeaders 的密码二次确认（X-Ops-Password）。对账动作属于写操作，统一走同一道确认。
 function recResultBox(html){
   const box = document.getElementById('rec-result');
   box.innerHTML = html;
 }
 function recErr(msg){ recResultBox(`<span class="rec-err">✗ ${esc(msg)}</span>`); }
+// 用户在密码弹窗点了取消：不算错误，安静收场
+function isCancel(e){ return !!(e && e.message === '已取消操作'); }
 
-async function recGenerate(){
-  recResultBox('<span class="loading"><span class="spinner"></span>正在生成 1000+1000 条数据并对账……</span>');
-  try{
-    const resp = await fetchWithTimeout('/api/reconcile/generate', {method:'POST', headers: opsHeaders(null, true)}, 30000);
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
-    const r = await resp.json();
-    if(!resp.ok) throw new Error(r.detail || '生成失败');
-    recResultBox(`✅ ${r.day} 对账完成：渠道 ${r.stats.channel_total} 笔 / 门店 ${r.stats.store_total} 笔，平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
-    loadRecReports();
-  }catch(e){ recErr(e.message); }
+// 进行中的提示：明确的「正在对账，请稍候…」，带加载动画
+function recRunning(msg){
+  recResultBox(`<div class="rec-running"><span class="spinner"></span><span>${esc(msg)}</span></div>`);
+}
+// 对账完成的结论：差异条数 + 差异表位置（可点击下载）
+function recDone(r){
+  const n = r.diff_total != null ? r.diff_total : (r.stats && r.stats.diff_total != null ? r.stats.diff_total : 0);
+  const xlsx = r.report_xlsx_url || '';
+  const csv = r.report_csv || '';
+  const md = r.report_md || '';
+  const loc = [];
+  if(xlsx) loc.push(`<a href="${xlsx}" download>⬇ 下载差异表(Excel)</a>`);
+  if(csv) loc.push(`<a href="/api/reconcile/download?path=${encodeURIComponent(csv)}" download>下载 CSV</a>`);
+  if(md) loc.push(`<a href="/api/reconcile/download?path=${encodeURIComponent(md)}" target="_blank">查看 MD</a>`);
+  // 只展示文件名（服务器绝对路径对用户无意义），文件名含日期一眼可辨
+  const fname = (csv || md || '').split('/').pop().split('\\').pop();
+  recResultBox(`<div class="rec-done">✅ 对账已经完成，共有 <b>${n}</b> 条数据差异，对账差异表存放在「差异表」目录（${fname ? esc(fname) : '见下方下载链接'}），请查看。</div>`
+    + (loc.length ? `<div style="margin-top:.35rem">${loc.join('　')}</div>` : ''));
 }
 
-function recDownloadTemplate(){ window.location.href = '/api/reconcile/template'; }
+async function recGenerate(){
+  recRunning('正在对账，请稍候……');
+  try{
+    const resp = await fetchWithTimeout('/api/reconcile/generate', {method:'POST', headers: await opsHeaders(null, true)}, 120000);
+    if(resp.status === 401){ opsClearPw(); recErr('密码错误或登录已失效'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '生成失败');
+    recDone(r);
+    loadRecReports();
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
+}
+
+function recDownloadTemplate(){ window.location.href = '/api/reconcile/template?format=xlsx'; }
 
 async function recImport(){
   const ch = document.getElementById('rec-channel').files[0];
   const st = document.getElementById('rec-store').files[0];
-  if(!ch || !st){ recErr('请先选择渠道收款和门店记账两个 CSV 文件'); return; }
-  recResultBox('<span class="loading"><span class="spinner"></span>正在导入并对账……</span>');
+  if(!ch || !st){ recErr('请先选择渠道收款和门店记账两个文件（Excel 或 CSV）'); return; }
+  recRunning('正在对账，请稍候……');
   try{
     const fd = new FormData();
     fd.append('channel', ch); fd.append('store', st);
-    const resp = await fetchWithTimeout('/api/reconcile/import', {method:'POST', headers: opsHeaders(null, true), body: fd}, 30000);
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const resp = await fetchWithTimeout('/api/reconcile/import', {method:'POST', headers: await opsHeaders(null, true), body: fd}, 120000);
+    if(resp.status === 401){ opsClearPw(); recErr('密码错误或登录已失效'); loadMe(); return; }
     const r = await resp.json();
     if(!resp.ok) throw new Error(r.detail || '导入失败');
-    recResultBox(`✅ 导入对账完成：平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
+    recDone(r);
     loadRecReports();
-  }catch(e){ recErr(e.message); }
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
 }
 
 async function recSaveDs(){
@@ -853,14 +1373,14 @@ async function recSaveDs(){
   const store_table = document.getElementById('ds-stable').value.trim() || 'store_pay';
   if(!name || !db_url){ recErr('请填写配置名和数据库连接'); return; }
   try{
-    const resp = await fetchWithTimeout('/api/reconcile/ds', {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true),
+    const resp = await fetchWithTimeout('/api/reconcile/ds', {method:'POST', headers: await opsHeaders({'Content-Type':'application/json'}, true),
       body: JSON.stringify({name, db_kind, db_url, channel_table, store_table})});
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    if(resp.status === 401){ opsClearPw(); recErr('密码错误或登录已失效'); loadMe(); return; }
     const r = await resp.json();
     if(!resp.ok) throw new Error(r.detail || '保存失败');
     recResultBox(`✅ 数据源「${esc(r.name)}」已保存`);
     loadRecDs();
-  }catch(e){ recErr(e.message); }
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
 }
 
 async function recRunDs(){
@@ -870,18 +1390,16 @@ async function recRunDs(){
   const channel_table = document.getElementById('ds-ctable').value.trim() || 'channel_pay';
   const store_table = document.getElementById('ds-stable').value.trim() || 'store_pay';
   if(!db_url){ recErr('请填写数据库连接（或先从下方配置列表选一条）'); return; }
-  recResultBox('<span class="loading"><span class="spinner"></span>正在抓库并对账……</span>');
+  recRunning('正在对账，请稍候……');
   try{
-    const resp = await fetchWithTimeout('/api/reconcile/run-ds', {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true),
-      body: JSON.stringify({name, db_kind, db_url, channel_table, store_table})});
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const resp = await fetchWithTimeout('/api/reconcile/run-ds', {method:'POST', headers: await opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({name, db_kind, db_url, channel_table, store_table})}, 120000);
+    if(resp.status === 401){ opsClearPw(); recErr('密码错误或登录已失效'); loadMe(); return; }
     const r = await resp.json();
     if(!resp.ok) throw new Error(r.detail || '抓库失败');
-    recResultBox(`✅ 抓库对账完成：平账 ${r.stats.matched} 笔，<b>差异 ${r.diff_total} 笔</b><br>`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_md)}" target="_blank">查看差异表(MD)</a>　`
-      + `<a href="/api/reconcile/download?path=${encodeURIComponent(r.report_csv)}" target="_blank">下载 CSV</a>`);
+    recDone(r);
     loadRecReports();
-  }catch(e){ recErr(e.message); }
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
 }
 
 async function loadRecDs(){
@@ -908,12 +1426,12 @@ function recUseDs(name){
 async function recDelDs(name){
   if(!confirm('确认删除数据源「'+name+'」？')) return;
   try{
-    const resp = await fetchWithTimeout('/api/reconcile/ds/delete?name='+encodeURIComponent(name), {method:'POST', headers: opsHeaders(null, true)});
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const resp = await fetchWithTimeout('/api/reconcile/ds/delete?name='+encodeURIComponent(name), {method:'POST', headers: await opsHeaders(null, true)});
+    if(resp.status === 401){ opsClearPw(); recErr('密码错误或登录已失效'); loadMe(); return; }
     const r = await resp.json();
     if(!resp.ok) throw new Error(r.detail || '删除失败');
     loadRecDs();
-  }catch(e){ recErr(e.message); }
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
 }
 
 async function loadRecReports(){
@@ -925,8 +1443,9 @@ async function loadRecReports(){
     if(!list.length){ box.innerHTML = '<div class="rec-report-item">暂无差异表</div>'; return; }
     box.innerHTML = list.slice(0, 10).map(x=>`<div class="rec-report-item">
       <span>${esc(x.day)}</span>
-      <a href="/api/reconcile/download?path=${encodeURIComponent(x.md)}" target="_blank">MD</a>
-      <a href="/api/reconcile/download?path=${encodeURIComponent(x.csv)}" target="_blank">CSV</a>
+      ${x.has_xlsx ? `<a href="/api/reconcile/report-xlsx?day=${encodeURIComponent(x.day)}" download>Excel</a>` : ''}
+      <a href="/api/reconcile/download?day=${encodeURIComponent(x.day)}&kind=csv" download>CSV</a>
+      <a href="/api/reconcile/download?day=${encodeURIComponent(x.day)}&kind=md" target="_blank">MD</a>
     </div>`).join('');
   }catch(e){ box.innerHTML = '<div class="rec-report-item">加载失败</div>'; }
 }
@@ -971,17 +1490,41 @@ async function loadAdjProps(){
 
 async function adjAction(path, body){
   try{
-    const resp = await fetchWithTimeout(path, {method:'POST', headers: opsHeaders({'Content-Type':'application/json'}, true), body: JSON.stringify(body)});
-    if(resp.status === 401){ sessionStorage.removeItem('opsAuth'); recErr('需要运维口令'); return; }
+    const resp = await fetchWithTimeout(path, {method:'POST', headers: await opsHeaders({'Content-Type':'application/json'}, true), body: JSON.stringify(body)});
+    if(resp.status === 401){ recErr('请先登录后再执行写操作'); loadMe(); return; }
+    if(resp.status === 403){ const d = await resp.json().catch(()=>({})); recErr(d.detail || '密码校验失败'); return; }
     const r = await resp.json();
     if(!resp.ok) throw new Error(r.detail || '操作失败');
     recResultBox('✅ ' + esc(r.message || '完成'));
     loadAdjProps();
-  }catch(e){ recErr(e.message); }
+    if(authUser && authUser.role === 'admin') loadLogs();
+  }catch(e){ if(isCancel(e)) recResultBox(''); else recErr(e.message); }
 }
-function adjApprove(pid){ adjAction('/api/reconcile/adjust/approve', {prop_id:pid, actor:'human'}); }
-function adjExecute(pid){ adjAction('/api/reconcile/adjust/execute', {prop_id:pid}); }
-function adjRollback(pid){ adjAction('/api/reconcile/adjust/rollback', {prop_id:pid, actor:'human'}); }
+function adjApprove(pid){ adjAction('/api/reconcile/adjust/approve', {prop_id:pid, actor:authName()}); }
+
+// 改账 / 回滚：必须登录 + 本人密码二次确认
+function confirmWrite(title, label, submit){
+  if(!authUser){
+    recErr('请先登录（页面右上角「登录」）后再执行此操作');
+    showLogin(); return;
+  }
+  openModal(title,
+    '<div class="m-field"><label>' + label + '</label><input id="m-confirmpw" type="password" autocomplete="current-password"></div>'
+    + '<p class="m-note">当前身份：' + esc(authName()) + '。此操作将写入审计日志。</p>',
+    async()=>{
+      const pw = mval('confirmpw');
+      if(!pw){ alert('请输入密码'); return; }
+      closeModal(); submit(pw);
+    });
+}
+function adjExecute(pid){
+  confirmWrite('确认改账 · 密码二次确认', '当前账号密码',
+    pw=>adjAction('/api/reconcile/adjust/execute', {prop_id:pid, confirm_password:pw}));
+}
+function adjRollback(pid){
+  confirmWrite('确认回滚 · 密码二次确认', '当前账号密码',
+    pw=>adjAction('/api/reconcile/adjust/rollback', {prop_id:pid, actor:authName(), confirm_password:pw}));
+}
 
 async function loadAdjRules(){
   const box = document.getElementById('adj-rules');
@@ -999,9 +1542,203 @@ async function loadAdjRules(){
   }catch(e){ box.innerHTML = '<div class="rec-report-item">规则表加载失败：'+esc(e.message)+'</div>'; }
 }
 
+// ---------------- 四方对账（平台·总部·渠道·门店） ----------------
+let fourPeriod = (()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
+const FOUR_LAYER = {order:'订单层', fund:'资金层', stock:'货流层'};
+const FOUR_STATUS = {pending:'待处理', processing:'处理中', adjusted:'已调整', confirmed:'已确认', closed:'关闭'};
+const FOUR_DIFF_TYPE = {time:'时间性差异', fulfill:'履约缺失', doc_error:'单据错误', fee_dispute:'费用争议', loss:'货损与串货', fund_pending:'资金未达', refund_recover:'退款追回'};
+const FOUR_PARTIES = ['平台','总部','渠道','门店'];
+
+function fourResultBox(html){ document.getElementById('four-summary').innerHTML = html; }
+
+// 生成演示数据并对账：复用密码二次确认 + 进行中/完成提示
+async function fourRun(){
+  fourResultBox('<div class="rec-running"><span class="spinner"></span><span>正在对账，请稍候……</span></div>');
+  try{
+    const resp = await fetchWithTimeout('/api/four/run', {method:'POST',
+      headers: await opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({period: fourPeriod, n: 40})}, 120000);
+    if(resp.status === 401){ opsClearPw(); fourResultBox('<span class="rec-err">✗ 密码错误或登录已失效</span>'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '对账失败');
+    const s = r.stats || {};
+    fourResultBox(`<div class="rec-done">✅ 对账已经完成：订单 <b>${s.order_total||0}</b> 笔，平账 <b>${s.matched||0}</b> 笔，差异 <b>${s.diff_total||0}</b> 笔；平台应付 <b>${s.payable_total||0}</b> 元，资金拆分${s.fund_balanced?'已平衡':'失衡'}。</div>`);
+    fourLoadDashboard(); fourLoadDiffs(); fourLoadConfirm();
+  }catch(e){ if(isCancel(e)) fourResultBox(''); else fourResultBox('<span class="rec-err">✗ '+esc(e.message)+'</span>'); }
+}
+
+// 下载四方数据模板
+function fourDownloadTemplate(){
+  window.location.href = '/api/four/template';
+}
+
+// 用户导入四方数据并对账
+async function fourImport(){
+  const pf = document.getElementById('four-platform').files[0];
+  const hq = document.getElementById('four-hq').files[0];
+  const ch = document.getElementById('four-channel').files[0];
+  const st = document.getElementById('four-store').files[0];
+  if(!pf && !hq && !ch && !st){ fourResultBox('<span class="rec-err">✗ 请先选择要导入的四方数据文件（平台结算单必填）</span>'); return; }
+  fourResultBox('<div class="rec-running"><span class="spinner"></span><span>正在导入并对账，请稍候……</span></div>');
+  try{
+    const fd = new FormData();
+    fd.append('period', fourPeriod);
+    if(pf) fd.append('platform', pf);
+    if(hq) fd.append('hq', hq);
+    if(ch) fd.append('channel', ch);
+    if(st) fd.append('store', st);
+    const resp = await fetchWithTimeout('/api/four/import', {method:'POST',
+      headers: await opsHeaders(null, true), body: fd}, 120000);
+    if(resp.status === 401){ opsClearPw(); fourResultBox('<span class="rec-err">✗ 密码错误或登录已失效</span>'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '导入失败');
+    const s = r.stats || {};
+    const imp = r.imported || {};
+    const impTxt = Object.entries(imp).filter(([k,v])=>v>0).map(([k,v])=>`${k} ${v} 条`).join('、');
+    fourResultBox(`<div class="rec-done">✅ 对账已经完成：导入 ${impTxt||'—'}；订单 <b>${s.order_total||0}</b> 笔，平账 <b>${s.matched||0}</b> 笔，差异 <b>${s.diff_total||0}</b> 笔；平台应付 <b>${s.payable_total||0}</b> 元，资金拆分${s.fund_balanced?'已平衡':'失衡'}。</div>`);
+    fourLoadDashboard(); fourLoadDiffs(); fourLoadConfirm();
+  }catch(e){ if(isCancel(e)) fourResultBox(''); else fourResultBox('<span class="rec-err">✗ '+esc(e.message)+'</span>'); }
+}
+
+async function fourLoadDashboard(){
+  const box = document.getElementById('four-dashboard');
+  try{
+    const resp = await fetchWithTimeout('/api/four/dashboard?period='+encodeURIComponent(fourPeriod));
+    const d = await resp.json();
+    const kpi = (k,v)=>`<div class="four-kpi"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`;
+    box.innerHTML = kpi('账期', d.period) + kpi('订单量', d.orders)
+      + kpi('GMV(元)', d.gmv) + kpi('平台应付(元)', d.payable)
+      + kpi('差异单数', d.diff_count) + kpi('差异金额(元)', d.diff_amount)
+      + kpi('差异率', d.diff_rate);
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">看板加载失败</div>'; }
+}
+
+async function fourLoadDiffs(){
+  const box = document.getElementById('four-diffs');
+  const status = document.getElementById('four-filter-status').value;
+  const layer = document.getElementById('four-filter-layer').value;
+  try{
+    const q = new URLSearchParams({period: fourPeriod});
+    if(status) q.set('status', status);
+    if(layer) q.set('layer', layer);
+    const resp = await fetchWithTimeout('/api/four/diffs?'+q.toString());
+    const r = await resp.json();
+    const diffs = r.diffs || [];
+    if(!diffs.length){ box.innerHTML = '<div class="rec-report-item">暂无差异单（可先生成演示数据对账）</div>'; return; }
+    box.innerHTML = diffs.map(d=>{
+      const layerLabel = FOUR_LAYER[d.layer] || d.layer;
+      const typeLabel = FOUR_DIFF_TYPE[d.diff_type] || d.diff_type;
+      const stLabel = FOUR_STATUS[d.status] || d.status;
+      const parties = (d.parties||[]).join('、');
+      const amount = d.amount ? `金额差 <b>${esc(d.amount)}</b>` : '';
+      const qty = d.qty ? `数量差 <b>${esc(d.qty)}</b>` : '';
+      const acts = fourActions(d);
+      return `<div class="four-diff">
+        <div class="four-diff-head"><b>${esc(d.diff_no)}</b>
+          <span class="four-tag ${esc(d.layer)}">${esc(layerLabel)}</span>
+          <span class="four-tag">${esc(typeLabel)}</span>
+          <span class="four-st ${esc(d.status)}">${esc(stLabel)}</span></div>
+        <div class="four-diff-body">业务单号 ${esc(d.biz_no)}　涉及 ${esc(parties)}　${amount}${amount&&qty?'　':''}${qty}<br>原因：${esc(d.reason)}　责任方：${esc(d.owner||'未定')}</div>
+        <div class="four-diff-acts">${acts}</div>
+      </div>`;
+    }).join('');
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">差异单加载失败：'+esc(e.message)+'</div>'; }
+}
+
+// 差异单可执行的动作（按状态机）
+function fourActions(d){
+  const a = [];
+  if(d.status === 'pending'){ a.push(`<button class="chip" onclick="fourDiffAction('${esc(d.diff_no)}','process')">开始处理</button>`); }
+  if(d.status === 'processing'){ a.push(`<button class="chip" onclick="fourDiffAdjust('${esc(d.diff_no)}')">登记调整</button>`
+      + `<button class="chip" onclick="fourDiffAction('${esc(d.diff_no)}','adjusted')">标记已调整</button>`); }
+  if(d.status === 'adjusted'){ a.push(`<button class="chip" onclick="fourDiffAction('${esc(d.diff_no)}','confirm')">确认</button>`); }
+  if(d.status === 'confirmed'){ a.push(`<button class="chip" onclick="fourDiffAction('${esc(d.diff_no)}','close')">关闭</button>`); }
+  if(d.status !== 'closed' && d.status !== 'pending'){ a.push(`<button class="chip" onclick="fourDiffAction('${esc(d.diff_no)}','reject')">驳回</button>`); }
+  return a.join('');
+}
+
+async function fourDiffAction(diffNo, action){
+  try{
+    const resp = await fetchWithTimeout('/api/four/diff/action', {method:'POST',
+      headers: await opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({diff_no: diffNo, action: action})});
+    if(resp.status === 401){ opsClearPw(); alert('密码错误或登录已失效'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '操作失败');
+    fourLoadDiffs();
+  }catch(e){ if(!isCancel(e)) alert('操作失败：'+e.message); }
+}
+
+// 登记调整单（保留原值/调整值/调整后值）
+function fourDiffAdjust(diffNo){
+  if(!authUser){ alert('请先登录'); showLogin(); return; }
+  openModal('登记调整单',
+    '<div class="m-field"><label>差异单号</label><input id="m-diffno" value="'+esc(diffNo)+'" readonly></div>'
+    + '<div class="m-field"><label>调整金额（正数冲减/负数补记）</label><input id="m-adjamt" type="number" step="0.01" placeholder="如 5.00"></div>'
+    + '<div class="m-field"><label>调整原因</label><input id="m-adjnote" placeholder="调整原因"></div>',
+    async()=>{
+      const amt = mval('adjamt'); const note = mval('adjnote');
+      if(!amt){ alert('请输入调整金额'); return; }
+      closeModal();
+      try{
+        const resp = await fetchWithTimeout('/api/four/diff/adjust', {method:'POST',
+          headers: await opsHeaders({'Content-Type':'application/json'}, true),
+          body: JSON.stringify({diff_no: diffNo, adjust_amount: amt, note: note})});
+        if(resp.status === 401){ opsClearPw(); alert('密码错误或登录已失效'); loadMe(); return; }
+        const r = await resp.json();
+        if(!resp.ok) throw new Error(r.detail || '调整失败');
+        fourLoadDiffs();
+      }catch(e){ if(!isCancel(e)) alert('调整失败：'+e.message); }
+    });
+}
+
+async function fourLoadConfirm(){
+  const box = document.getElementById('four-confirm');
+  try{
+    const resp = await fetchWithTimeout('/api/four/confirm?period='+encodeURIComponent(fourPeriod));
+    const c = await resp.json();
+    const parties = c.parties || {};
+    const chips = FOUR_PARTIES.map(p=>{
+      const done = !!parties[p];
+      return `<span class="four-st ${done?'confirmed':'pending'}" style="margin-right:.4rem">${p}${done?' ✓':''}</span>`;
+    }).join('');
+    const frozen = c.status === 'frozen' || c.status === 'confirmed';
+    box.innerHTML = `<div style="margin-top:.4rem">${chips}</div>`
+      + `<div class="four-diff-body" style="margin-top:.4rem">账期状态：<b>${frozen?'已冻结':'未确认'}</b>${c.frozen_at?'（冻结于 '+esc(c.frozen_at)+'）':''}</div>`;
+  }catch(e){ box.innerHTML = '<div class="rec-report-item">确认状态加载失败</div>'; }
+}
+
+async function fourConfirmParty(party){
+  try{
+    const resp = await fetchWithTimeout('/api/four/confirm', {method:'POST',
+      headers: await opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({period: fourPeriod, party: party})});
+    if(resp.status === 401){ opsClearPw(); alert('密码错误或登录已失效'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '确认失败');
+    fourLoadConfirm();
+    if(r.all_confirmed){ alert('四方已全部确认，账期已冻结'); }
+  }catch(e){ if(!isCancel(e)) alert('确认失败：'+e.message); }
+}
+
+async function fourSettle(){
+  try{
+    const resp = await fetchWithTimeout('/api/four/settle', {method:'POST',
+      headers: await opsHeaders({'Content-Type':'application/json'}, true),
+      body: JSON.stringify({period: fourPeriod})});
+    if(resp.status === 401){ opsClearPw(); alert('密码错误或登录已失效'); loadMe(); return; }
+    const r = await resp.json();
+    if(!resp.ok) throw new Error(r.detail || '结算失败');
+    alert(r.message);
+    fourLoadConfirm();
+  }catch(e){ if(!isCancel(e)) alert('结算失败：'+e.message); }
+}
+
 loadRecDs();
 loadRecReports();
 loadAdjProps();
+loadAuthConfig();
+loadMe();
 </script>
 </body>
 </html>

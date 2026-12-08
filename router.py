@@ -44,7 +44,9 @@ ROUTE_MODEL = os.getenv("ROUTE_MODEL", MODEL)
 # 因此把「常驻」当第一手段（KEEP_ALIVE + 启动预热），超时放宽到 5s 兜住极少数冷调用。
 CLASSIFY_TIMEOUT = float(os.getenv("ROUTE_CLASSIFY_TIMEOUT", "5"))
 # 分类模型常驻时长：空闲超过这个时间 Ollama 才卸载模型。常驻后单次分类 ~0.2s。
-CLASSIFY_KEEP_ALIVE = os.getenv("ROUTE_CLASSIFY_KEEP_ALIVE", "15m")
+# -1 表示永久常驻，彻底消除空闲后首请求冷加载（1.5b 冷加载约 2.5s）。
+# 注意：Ollama 要求 -1 传整数（字符串 "-1" 会 400），故默认值用整数 -1。
+CLASSIFY_KEEP_ALIVE = os.getenv("ROUTE_CLASSIFY_KEEP_ALIVE", -1)
 
 # ---------------------------------------------------------------- 关键词白名单
 # 数据查询类关键词：从原前端 doAsk 的正则白名单迁来，并扩充了同义说法。
@@ -77,6 +79,11 @@ RULES_KEYWORDS = [
     # 注意：一旦句子里点名了具体物料（见 PRICE_MODE_MATERIAL_RE），就属于「答案在账套里」
     # 而非「答案在规则里」，由 classify_by_keyword 先行判成 material 查询（B3）。
     "口径", "计价",
+    # 「规定/规则/条款/交期」是问规则语义的提问词：即使句子里混了「发货/物流」这类
+    # 也会出现在 order 关键词里的中性词（如「交期或发货的规定有哪些」），也必须判 rules，
+    # 不能因「发货」二字被 order 抢走（评测集用例 09 的误判根因）。
+    # 注意：「发货」本身不进这里——「这单发到哪了」是查订单物流，仍走 order。
+    "交期", "规定", "规则", "条款",
 ]
 
 # 「具体物料 + 口径/计价」= 查物料主数据（price_mode 字段），不是查规则（B3）。
