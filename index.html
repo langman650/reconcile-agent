@@ -603,6 +603,8 @@
 
 <script>
 let authUser = null;
+// 四方对账账期：默认今天。需在 switchTab/initTab 之前声明，避免 #four 直链触发 TDZ 报错
+let fourPeriod = (()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
 function switchTab(name){
   if(name === 'admin' && !(authUser && authUser.role === 'admin')) name = 'qa';
   const qa = name === 'qa', rec = name === 'rec', four = name === 'four', adm = name === 'admin';
@@ -786,7 +788,7 @@ function showRegister(){
       if(!r.ok){ mMsg(d.detail || '注册失败', true); return; }
       closeModal(); showLogin();
     });
-  bindCodeBtn('m-send-register', 'm-phone', 'register');
+  bindCodeBtn('m-send-register', 'phone', 'register');
 }
 
 function showForgot(){
@@ -805,7 +807,7 @@ function showForgot(){
       if(!r.ok){ mMsg(d.detail || '重置失败', true); return; }
       closeModal(); showLogin();
     });
-  bindCodeBtn('m-send-reset', 'm-phone', 'reset');
+  bindCodeBtn('m-send-reset', 'phone', 'reset');
 }
 
 function showChangePw(){
@@ -1543,7 +1545,6 @@ async function loadAdjRules(){
 }
 
 // ---------------- 四方对账（平台·总部·渠道·门店） ----------------
-let fourPeriod = (()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
 const FOUR_LAYER = {order:'订单层', fund:'资金层', stock:'货流层'};
 const FOUR_STATUS = {pending:'待处理', processing:'处理中', adjusted:'已调整', confirmed:'已确认', closed:'关闭'};
 const FOUR_DIFF_TYPE = {time:'时间性差异', fulfill:'履约缺失', doc_error:'单据错误', fee_dispute:'费用争议', loss:'货损与串货', fund_pending:'资金未达', refund_recover:'退款追回'};
